@@ -9,7 +9,7 @@ import { Price } from '@/components/commerce/price';
 import {useTranslations} from 'next-intl';
 
 interface ReviewStepProps {
-  onEditStep: (step: 'contact' | 'shipping' | 'delivery' | 'payment') => void;
+  onEditStep: (step: 'contact' | 'shipping' | 'payment') => void;
 }
 
 export default function ReviewStep({ onEditStep }: ReviewStepProps) {
@@ -104,7 +104,7 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <MapPin className="h-5 w-5 text-muted-foreground" />
-            <h4 className="font-medium">{t('deliveryMethod')}</h4>
+            <h4 className="font-medium">{t('deliveryArea')}</h4>
           </div>
           {order.deliveryArea ? (
             <div className="text-sm space-y-3">
@@ -119,14 +119,14 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onEditStep('delivery')}
+                onClick={() => onEditStep('shipping')}
               >
                 <Edit className="h-4 w-4 mr-1" />
                 {t('edit')}
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">{t('noDeliveryMethod')}</p>
+            <p className="text-sm text-muted-foreground">{t('noDeliveryArea')}</p>
           )}
         </div>
 

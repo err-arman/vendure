@@ -5,14 +5,13 @@ import { Check } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import ContactStep from './steps/contact-step';
 import ShippingAddressStep from './steps/shipping-address-step';
-import DeliveryStep from './steps/delivery-step';
 import PaymentStep from './steps/payment-step';
 import ReviewStep from './steps/review-step';
 import OrderSummary from './order-summary';
 import { useCheckout } from './checkout-provider';
 import {useTranslations} from 'next-intl';
 
-type CheckoutStep = 'contact' | 'shipping' | 'delivery' | 'payment' | 'review';
+type CheckoutStep = 'contact' | 'shipping' | 'payment' | 'review';
 
 export default function CheckoutFlow() {
   const t = useTranslations('Checkout');
@@ -20,9 +19,9 @@ export default function CheckoutFlow() {
 
   const getStepOrder = (): CheckoutStep[] => {
     if (isGuest) {
-      return ['contact', 'shipping', 'delivery', 'payment', 'review'];
+      return ['contact', 'shipping', 'payment', 'review'];
     }
-    return ['shipping', 'delivery', 'payment', 'review'];
+    return ['shipping', 'payment', 'review'];
   };
 
   const stepOrder = getStepOrder();
@@ -38,16 +37,14 @@ export default function CheckoutFlow() {
       }
     }
 
-    if (order.shippingAddress?.streetLine1 && order.shippingAddress?.country) {
+    if (
+      order.shippingAddress?.streetLine1 &&
+      order.shippingAddress?.country &&
+      order.deliveryArea &&
+      order.shippingLines?.length
+    ) {
       if (!isGuest || completed.has('contact')) {
         completed.add('shipping');
-        current = 'delivery';
-      }
-    }
-
-    if (order.deliveryArea && order.shippingLines && order.shippingLines.length > 0) {
-      if (completed.has('shipping')) {
-        completed.add('delivery');
         current = 'payment';
       }
     }
@@ -84,7 +81,6 @@ export default function CheckoutFlow() {
   const stepLabels: Record<CheckoutStep, string> = {
     contact: t('steps.contact'),
     shipping: t('steps.address'),
-    delivery: t('steps.delivery'),
     payment: t('steps.payment'),
     review: t('steps.review'),
   };
@@ -192,35 +188,6 @@ export default function CheckoutFlow() {
             <AccordionContent className="pt-4">
               <ShippingAddressStep
                 onComplete={() => handleStepComplete('shipping')}
-              />
-            </AccordionContent>
-          </AccordionItem>
-
-          <AccordionItem
-            value="delivery"
-            className="border rounded-lg px-6"
-            disabled={!canAccessStep('delivery')}
-          >
-            <AccordionTrigger
-              className="hover:no-underline"
-              disabled={!canAccessStep('delivery')}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-semibold ${
-                  completedSteps.has('delivery')
-                    ? 'bg-green-500 text-white'
-                    : currentStep === 'delivery'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground'
-                }`}>
-                  {completedSteps.has('delivery') ? '✓' : getStepNumber('delivery')}
-                </div>
-                <span className="text-lg font-semibold">{t('deliveryMethod')}</span>
-              </div>
-            </AccordionTrigger>
-            <AccordionContent className="pt-4">
-              <DeliveryStep
-                onComplete={() => handleStepComplete('delivery')}
               />
             </AccordionContent>
           </AccordionItem>

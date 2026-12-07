@@ -13,7 +13,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { Loader2 } from 'lucide-react';
 import { useRouter } from '@/i18n/navigation';
 import { useCheckout } from '../checkout-provider';
-import { setShippingAddress, createCustomerAddress } from '../actions';
+import { setDeliveryArea, setShippingAddress, createCustomerAddress } from '../actions';
 import { CountrySelect } from '@/components/shared/country-select';
 import {useTranslations} from 'next-intl';
 
@@ -36,7 +36,14 @@ interface AddressFormData {
 export default function ShippingAddressStep({ onComplete }: ShippingAddressStepProps) {
   const t = useTranslations('Checkout');
   const router = useRouter();
-  const { addresses, countries, order, isGuest } = useCheckout();
+  const { addresses, countries, deliveryAreas, order, isGuest } = useCheckout();
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(() => {
+    const currentAreaId = order.deliveryArea?.deliveryAreaId;
+    if (currentAreaId && deliveryAreas.some((area) => area.id === currentAreaId)) {
+      return currentAreaId;
+    }
+    return deliveryAreas.length === 1 ? deliveryAreas[0].id : null;
+  });
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(() => {
     if (order.shippingAddress) {
       const matchingAddress = addresses.find(
@@ -83,8 +90,28 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
     defaultValues: getDefaultFormValues()
   });
 
+  const renderDeliveryAreaField = () => (
+    <Field className="col-span-2">
+      <FieldLabel htmlFor="deliveryArea">{t('deliveryAreaLabel')}</FieldLabel>
+      <select
+        id="deliveryArea"
+        value={selectedAreaId || ''}
+        onChange={(event) => setSelectedAreaId(event.target.value || null)}
+        disabled={loading || saving || deliveryAreas.length === 0}
+        required
+        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <option value="" disabled>{t('selectDeliveryArea')}</option>
+        {deliveryAreas.map((area) => (
+          <option key={area.id} value={area.id}>{area.name}</option>
+        ))}
+      </select>
+      {deliveryAreas.length === 0 && <FieldError>{t('noDeliveryAreas')}</FieldError>}
+    </Field>
+  );
+
   const handleSelectExistingAddress = async () => {
-    if (!selectedAddressId) return;
+    if (!selectedAddressId || !selectedAreaId) return;
 
     setLoading(true);
     try {
@@ -102,6 +129,7 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
         countryCode: selectedAddress.country.code,
         phoneNumber: selectedAddress.phoneNumber || '',
       }, useSameForBilling);
+      await setDeliveryArea(selectedAreaId);
 
       router.refresh();
       onComplete();
@@ -129,9 +157,12 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
   };
 
   const onSubmitGuestAddress = async (data: AddressFormData) => {
+    if (!selectedAreaId) return;
+
     setLoading(true);
     try {
       await setShippingAddress(data, useSameForBilling);
+      await setDeliveryArea(selectedAreaId);
       router.refresh();
       onComplete();
     } catch (error) {
@@ -220,6 +251,8 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                 <FieldError>{errors.countryCode?.message}</FieldError>
               </Field>
 
+              {renderDeliveryAreaField()}
+
               <Field className="col-span-2">
                 <FieldLabel htmlFor="phoneNumber">{t('phoneNumber')}</FieldLabel>
                 <Input
@@ -245,7 +278,7 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
               </label>
             </div>
 
-            <Button type="submit" disabled={loading} className="w-full mt-4">
+            <Button type="submit" disabled={loading || !selectedAreaId} className="w-full mt-4">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('continue')}
             </Button>
@@ -285,6 +318,8 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
             ))}
           </RadioGroup>
 
+          {renderDeliveryAreaField()}
+
           <div className="flex items-center space-x-2">
             <Checkbox
               id="same-billing"
@@ -302,7 +337,7 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
           <div className="flex gap-3">
             <Button
               onClick={handleSelectExistingAddress}
-              disabled={!selectedAddressId || loading}
+              disabled={!selectedAddressId || !selectedAreaId || loading}
               className="flex-1"
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
