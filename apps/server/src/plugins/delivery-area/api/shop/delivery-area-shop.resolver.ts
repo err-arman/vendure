@@ -1,10 +1,12 @@
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, ResolveField, Resolver, Root } from '@nestjs/graphql';
 import {
   ActiveOrderService,
   Allow,
   Ctx,
+  ErrorResult,
   isGraphQlErrorResult,
   NoActiveOrderError,
+  Order,
   OrderModificationError,
   Permission,
   RequestContext,
@@ -48,5 +50,13 @@ export class DeliveryAreaShopResolver {
       order,
       args.input.deliveryAreaId,
     );
+  }
+}
+
+@Resolver('SetOrderDeliveryAreaResult')
+export class SetOrderDeliveryAreaResultResolver {
+  @ResolveField('__resolveType')
+  resolveType(@Root() value: Order | ErrorResult): string {
+    return isGraphQlErrorResult(value) ? value.__typename : 'Order';
   }
 }

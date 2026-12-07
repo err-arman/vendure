@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { NoActiveOrderError, Order } from '@vendure/core';
 import { deliveryAreaPermission } from './permissions';
 import { DELIVERY_METHOD_CODE } from './constants';
 import { deliveryAreaShopSchema } from './api/shop/delivery-area-shop.schema.graphql';
+import { SetOrderDeliveryAreaResultResolver } from './api/shop/delivery-area-shop.resolver';
 import {
   DeliveryAreaConfigurationError,
   DeliveryAreaIneligibleError,
@@ -36,5 +38,15 @@ describe('DeliveryAreaPlugin groundwork', () => {
     expect(new DeliveryAreaNotFoundError().__typename).toBe('DeliveryAreaNotFoundError');
     expect(new DeliveryAreaIneligibleError('Unavailable').__typename).toBe('DeliveryAreaIneligibleError');
     expect(new DeliveryAreaConfigurationError().__typename).toBe('DeliveryAreaConfigurationError');
+  });
+
+  it('resolves delivery-area mutation results to their GraphQL union types', () => {
+    const resolver = new SetOrderDeliveryAreaResultResolver();
+
+    expect(resolver.resolveType(new Order())).toBe('Order');
+    expect(resolver.resolveType(new NoActiveOrderError())).toBe('NoActiveOrderError');
+    expect(resolver.resolveType(new DeliveryAreaIneligibleError('Unavailable'))).toBe(
+      'DeliveryAreaIneligibleError',
+    );
   });
 });

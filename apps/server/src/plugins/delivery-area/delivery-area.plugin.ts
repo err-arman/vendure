@@ -10,7 +10,10 @@ import { deliveryAreaAdminSchema } from './api/admin/delivery-area-admin.schema.
 import { deliveryAreaEligibilityChecker } from './config/delivery-area-eligibility-checker';
 import { deliveryAreaCalculator } from './config/delivery-area-calculator';
 import { OrderDeliverySnapshotSubscriber } from './subscribers/order-delivery-snapshot.subscriber';
-import { DeliveryAreaShopResolver } from './api/shop/delivery-area-shop.resolver';
+import {
+  DeliveryAreaShopResolver,
+  SetOrderDeliveryAreaResultResolver,
+} from './api/shop/delivery-area-shop.resolver';
 import { OrderDeliveryEntityResolver } from './api/shop/order-delivery-entity.resolver';
 import { deliveryAreaShopSchema } from './api/shop/delivery-area-shop.schema.graphql';
 
@@ -25,7 +28,11 @@ import { deliveryAreaShopSchema } from './api/shop/delivery-area-shop.schema.gra
   },
   shopApiExtensions: {
     schema: deliveryAreaShopSchema,
-    resolvers: [DeliveryAreaShopResolver, OrderDeliveryEntityResolver],
+    resolvers: [
+      DeliveryAreaShopResolver,
+      SetOrderDeliveryAreaResultResolver,
+      OrderDeliveryEntityResolver,
+    ],
   },
   configuration: config => {
     config.authOptions.customPermissions = [
