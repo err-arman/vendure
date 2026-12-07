@@ -84,7 +84,9 @@ export class DeliveryAreaService {
     options?: any,
     includeArchived = false,
   ): Promise<PaginatedList<any>> {
-    const sort = options?.sort?.length ? options.sort : ['sortOrder ASC', 'name ASC'];
+    const sort = options?.sort && Object.keys(options.sort).length
+      ? options.sort
+      : { sortOrder: 'ASC', name: 'ASC' };
     const [items, totalItems] = await this.listQueryBuilder
       .build(DeliveryArea, { ...options, sort }, {
         relations: ['translations', 'prices'],
