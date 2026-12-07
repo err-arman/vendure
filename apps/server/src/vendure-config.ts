@@ -16,6 +16,7 @@ import { GraphiqlPlugin } from "@vendure/graphiql-plugin";
 import "dotenv/config";
 import path from "path";
 import { StorefrontRevalidatePlugin } from "./plugins/storefront-revalidate.plugin";
+import { DeliveryAreaPlugin } from "./plugins/delivery-area/delivery-area.plugin";
 
 const IS_DEV = process.env.APP_ENV === "dev";
 const serverPort = +process.env.PORT || 3000;
@@ -51,7 +52,7 @@ export const config: VendureConfig = {
     type: "postgres",
     // See the README.md "Migrations" section for an explanation of
     // the `synchronize` and `migrations` options.
-    synchronize: true,
+    synchronize: IS_DEV,
     migrations: [path.join(__dirname, "./migrations/*.+(js|ts)")],
     logging: false,
     database: process.env.DB_NAME,
@@ -105,5 +106,6 @@ export const config: VendureConfig = {
         : path.join(__dirname, "dashboard"),
     }),
     StorefrontRevalidatePlugin,
+    DeliveryAreaPlugin,
   ],
 };

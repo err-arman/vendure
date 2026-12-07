@@ -3048,3 +3048,32 @@ The exact code is a near-copy of the shipping method detail page with different 
 ---
 
 *End of plan.*
+
+---
+
+## Uninstall
+
+The delivery-area feature can be removed without a data-loss checkout fallback.
+
+### Shipping method removal
+
+- Run `npm run delivery-method:remove -w server` before removing the plugin to soft-delete the hidden
+  `delivery-area-shipping` method in every channel.
+- The standalone script at
+  `apps/server/src/plugins/delivery-area/setup/remove-delivery-shipping-method.ts` finds methods by
+  code in `ctx.channelId`, soft-deletes any matches, and is safe to rerun.
+- `ensure-delivery-shipping-method.ts` and `npm run delivery-method:ensure -w server` repair or create
+  exactly one method per channel. Neither setup nor removal is performed during bootstrap or checkout.
+
+### Storefront rollback
+
+The storefront delivery-area flow is intentionally kept in a separate commit sequence from unrelated
+checkout changes. To restore the old `shippingMethods`-based checkout, revert the storefront commits
+listed in the implementation summary together, in reverse order. Do not revert the backend plugin,
+migration, or server configuration unless the entire feature is being removed.
+
+After restoring the old checkout, remove `DeliveryAreaPlugin` from `vendure-config.ts` and run the
+shipping-method removal script. `DeliveryArea`, `DeliveryAreaTranslation`, `DeliveryAreaPrice`,
+and `OrderDelivery` data remain unless a separate, explicit migration/redata-retention action
+removes it. This preserves the rollback accuracy of the existing Phase 6 “disable the feature”
+instruction.
