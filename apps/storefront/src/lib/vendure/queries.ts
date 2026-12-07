@@ -260,6 +260,14 @@ export const GetActiveOrderForCheckoutQuery = graphql(`
                 }
                 priceWithTax
             }
+            deliveryArea {
+                deliveryAreaId
+                name
+                price
+                priceWithTax
+                selectedAt
+                frozenAt
+            }
             discounts {
                 description
                 amountWithTax
@@ -310,6 +318,18 @@ export const GetCustomerAddressesQuery = graphql(`
                 defaultShippingAddress
                 defaultBillingAddress
             }
+        }
+    }
+`);
+
+export const GetActiveDeliveryAreasQuery = graphql(`
+    query GetActiveDeliveryAreas {
+        activeDeliveryAreas {
+            id
+            name
+            description
+            price
+            priceWithTax
         }
     }
 `);
@@ -436,6 +456,14 @@ export const GetOrderDetailQuery = graphql(`
                     description
                 }
                 priceWithTax
+            }
+            deliveryArea {
+                deliveryAreaId
+                name
+                price
+                priceWithTax
+                selectedAt
+                frozenAt
             }
             payments {
                 id
