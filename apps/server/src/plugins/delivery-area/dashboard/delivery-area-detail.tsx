@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   FormFieldWrapper,
@@ -8,6 +9,7 @@ import {
   PageTitle,
   TextareaInput,
   TranslatableFormFieldWrapper,
+  useLocalFormat,
   useDetailPage,
 } from '@vendure/dashboard';
 import { toast } from 'sonner';
@@ -16,6 +18,52 @@ import {
   deliveryAreaDetailDocument,
   updateDeliveryAreaDocument,
 } from './graphql';
+
+function ChargeInput({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const { toMajorUnits, toMinorUnits } = useLocalFormat();
+  const minorUnitsPerMajorUnit = toMinorUnits(1);
+  const precision = Math.round(Math.log10(minorUnitsPerMajorUnit));
+  const [displayValue, setDisplayValue] = useState(() =>
+    toMajorUnits(value).toFixed(precision),
+  );
+  const isFocused = useRef(false);
+
+  useEffect(() => {
+    if (!isFocused.current) {
+      setDisplayValue(toMajorUnits(value).toFixed(precision));
+    }
+  }, [precision, toMajorUnits, value]);
+
+  return (
+    <input
+      className="border rounded px-3 py-2"
+      type="number"
+      min={0}
+      step={1 / minorUnitsPerMajorUnit}
+      value={displayValue}
+      onFocus={() => {
+        isFocused.current = true;
+      }}
+      onChange={event => {
+        const inputValue = event.target.value;
+        setDisplayValue(inputValue);
+        const amount = Number(inputValue);
+        if (inputValue === '') {
+          onChange(0);
+        } else if (Number.isFinite(amount)) {
+          onChange(toMinorUnits(amount));
+        }
+      }}
+      onBlur={() => {
+        isFocused.current = false;
+        const amount = Number(displayValue);
+        const minorValue = displayValue === '' ? 0 : toMinorUnits(amount);
+        onChange(minorValue);
+        setDisplayValue(toMajorUnits(minorValue).toFixed(precision));
+      }}
+    />
+  );
+}
 
 export function DeliveryAreaDetail({ route }: { route: any }) {
   const id = typeof window === 'undefined'
@@ -78,16 +126,11 @@ export function DeliveryAreaDetail({ route }: { route: any }) {
           <FormFieldWrapper
             control={form.control}
             name="price"
-            label="Charge"
+            label="Charge (major currency units)"
             render={({ field }) => (
-              <input
-                className="border rounded px-3 py-2"
-                type="number"
-                min={0}
-                value={typeof field.value === 'number' ? field.value : 0}
-                onChange={event =>
-                  field.onChange(Math.max(0, Number(event.target.value)))
-                }
+              <ChargeInput
+                value={Number(field.value) || 0}
+                onChange={field.onChange}
               />
             )}
           />
