@@ -17,6 +17,7 @@ import "dotenv/config";
 import path from "path";
 import { StorefrontRevalidatePlugin } from "./plugins/storefront-revalidate.plugin";
 import { DeliveryAreaPlugin } from "./plugins/delivery-area/delivery-area.plugin";
+import { CourierServicesPlugin } from "./plugins/courier-services/courier-services.plugin";
 
 const IS_DEV = process.env.APP_ENV === "dev";
 const serverPort = +process.env.PORT || 3000;
@@ -107,5 +108,6 @@ export const config: VendureConfig = {
     }),
     StorefrontRevalidatePlugin,
     DeliveryAreaPlugin,
+    CourierServicesPlugin,
   ],
 };
