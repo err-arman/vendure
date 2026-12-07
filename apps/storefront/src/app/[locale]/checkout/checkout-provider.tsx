@@ -24,11 +24,11 @@ interface Country {
   name: string;
 }
 
-interface ShippingMethod {
+interface DeliveryAreaQuote {
   id: string;
   name: string;
-  code: string;
   description?: string | null;
+  price: number;
   priceWithTax: number;
 }
 
@@ -45,7 +45,7 @@ interface CheckoutContextType {
   order: CheckoutOrder;
   addresses: CustomerAddress[];
   countries: Country[];
-  shippingMethods: ShippingMethod[];
+  deliveryAreas: DeliveryAreaQuote[];
   paymentMethods: PaymentMethod[];
   selectedPaymentMethodCode: string | null;
   setSelectedPaymentMethodCode: (code: string | null) => void;
@@ -59,7 +59,7 @@ interface CheckoutProviderProps {
   order: CheckoutOrder;
   addresses: CustomerAddress[];
   countries: Country[];
-  shippingMethods: ShippingMethod[];
+  deliveryAreas: DeliveryAreaQuote[];
   paymentMethods: PaymentMethod[];
   isGuest: boolean;
 }
@@ -69,7 +69,7 @@ export function CheckoutProvider({
   order,
   addresses,
   countries,
-  shippingMethods,
+  deliveryAreas,
   paymentMethods,
   isGuest,
 }: CheckoutProviderProps) {
@@ -83,7 +83,7 @@ export function CheckoutProvider({
         order,
         addresses,
         countries,
-        shippingMethods,
+        deliveryAreas,
         paymentMethods,
         selectedPaymentMethodCode,
         setSelectedPaymentMethodCode,

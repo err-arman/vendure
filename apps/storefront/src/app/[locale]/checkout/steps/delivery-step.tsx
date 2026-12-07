@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
-import { Loader2, Truck } from "lucide-react";
+import { Loader2, MapPin } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { useCheckout } from "../checkout-provider";
-import { setShippingMethod as setShippingMethodAction } from "../actions";
+import { setDeliveryArea as setDeliveryAreaAction } from "../actions";
 import { useTranslations, useLocale } from "next-intl";
 import { toIntlLocale } from "@/i18n/locale-utils";
 
@@ -21,23 +21,28 @@ export default function DeliveryStep({ onComplete }: DeliveryStepProps) {
   const locale = useLocale();
   const intlLocale = toIntlLocale(locale);
   const router = useRouter();
-  const { shippingMethods, order } = useCheckout();
-  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(
+  const { deliveryAreas, order } = useCheckout();
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(
     () => {
-      if (order.shippingLines && order.shippingLines.length > 0) {
-        return order.shippingLines[0].shippingMethod.id;
+      if (order.deliveryArea?.deliveryAreaId) {
+        const stillAvailable = deliveryAreas.some(
+          area => area.id === order.deliveryArea?.deliveryAreaId,
+        );
+        if (stillAvailable) {
+          return order.deliveryArea.deliveryAreaId;
+        }
       }
-      return shippingMethods.length === 1 ? shippingMethods[0].id : null;
+      return deliveryAreas.length === 1 ? deliveryAreas[0].id : null;
     },
   );
   const [submitting, setSubmitting] = useState(false);
 
   const handleContinue = async () => {
-    if (!selectedMethodId) return;
+    if (!selectedAreaId) return;
 
     setSubmitting(true);
     try {
-      await setShippingMethodAction(selectedMethodId);
+      await setDeliveryAreaAction(selectedAreaId);
       router.refresh();
       onComplete();
     } catch (error) {
@@ -47,43 +52,43 @@ export default function DeliveryStep({ onComplete }: DeliveryStepProps) {
     }
   };
 
-  if (shippingMethods.length === 0) {
+  if (deliveryAreas.length === 0) {
     return (
       <div className="text-center py-8">
-        <p className="text-muted-foreground">{t("noShippingMethods")}</p>
+        <p className="text-muted-foreground">{t("noDeliveryAreas")}</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <h3 className="font-semibold">{t("selectShippingMethod")}</h3>
+      <h3 className="font-semibold">{t("selectDeliveryArea")}</h3>
 
       <RadioGroup
-        value={selectedMethodId || ""}
-        onValueChange={setSelectedMethodId}
+        value={selectedAreaId || ""}
+        onValueChange={setSelectedAreaId}
       >
-        {shippingMethods.map((method) => (
-          <Label key={method.id} htmlFor={method.id} className="cursor-pointer">
+        {deliveryAreas.map((area) => (
+          <Label key={area.id} htmlFor={area.id} className="cursor-pointer">
             <Card className="p-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 flex-1">
-                  <RadioGroupItem value={method.id} id={method.id} />
-                  <Truck className="h-5 w-5 text-muted-foreground" />
+                  <RadioGroupItem value={area.id} id={area.id} />
+                  <MapPin className="h-5 w-5 text-muted-foreground" />
                   <div>
-                    <p className="font-medium">{method.name}</p>
-                    {method.description && (
+                    <p className="font-medium">{area.name}</p>
+                    {area.description && (
                       <p className="text-sm text-muted-foreground mt-1">
-                        {method.description}
+                        {area.description}
                       </p>
                     )}
                   </div>
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="font-semibold">
-                    {method.priceWithTax === 0
+                    {area.priceWithTax === 0
                       ? t("free")
-                      : (method.priceWithTax / 100).toLocaleString(intlLocale, {
+                      : (area.priceWithTax / 100).toLocaleString(intlLocale, {
                           style: "currency",
                           currency: order.currencyCode,
                         })}
@@ -97,7 +102,7 @@ export default function DeliveryStep({ onComplete }: DeliveryStepProps) {
 
       <Button
         onClick={handleContinue}
-        disabled={!selectedMethodId || submitting}
+        disabled={!selectedAreaId || submitting}
         className="w-full"
       >
         {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

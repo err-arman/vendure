@@ -45,7 +45,7 @@ export default function CheckoutFlow() {
       }
     }
 
-    if (order.shippingLines && order.shippingLines.length > 0) {
+    if (order.deliveryArea && order.shippingLines && order.shippingLines.length > 0) {
       if (completed.has('shipping')) {
         completed.add('delivery');
         current = 'payment';

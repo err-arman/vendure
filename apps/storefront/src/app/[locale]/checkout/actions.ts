@@ -9,6 +9,7 @@ import {
   CreateCustomerAddressMutation,
   TransitionOrderToStateMutation,
   SetCustomerForOrderMutation,
+  SetOrderDeliveryAreaMutation,
 } from "@/lib/vendure/mutations";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "@/i18n/navigation";
@@ -49,6 +50,26 @@ export async function setShippingAddress(
     if (billingResult.data.setOrderBillingAddress.__typename !== "Order") {
       throw new Error("Failed to set billing address");
     }
+  }
+
+  const locale = await getLocale();
+  revalidatePath(`/${locale}/checkout`);
+}
+
+export async function setDeliveryArea(deliveryAreaId: string) {
+  const result = await mutate(
+    SetOrderDeliveryAreaMutation,
+    { input: { deliveryAreaId } },
+    { useAuthToken: true },
+  );
+
+  const payload = result.data.setOrderDeliveryArea;
+  if (payload.__typename !== "Order") {
+    const message =
+      payload.__typename === "DeliveryAreaIneligibleError"
+        ? payload.reason ?? payload.message
+        : payload.message;
+    throw new Error(message);
   }
 
   const locale = await getLocale();
