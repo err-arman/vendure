@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { createContext, useContext, ReactNode, useState } from 'react';
-import { CheckoutOrder } from './types';
+import { createContext, useContext, ReactNode, useState } from "react";
+import { CheckoutOrder } from "./types";
 
 interface CustomerAddress {
   id: string;
@@ -49,6 +49,8 @@ interface CheckoutContextType {
   paymentMethods: PaymentMethod[];
   selectedPaymentMethodCode: string | null;
   setSelectedPaymentMethodCode: (code: string | null) => void;
+  mfsMobileNumber: string;
+  setMfsMobileNumber: (value: string) => void;
   isGuest: boolean;
 }
 
@@ -73,9 +75,10 @@ export function CheckoutProvider({
   paymentMethods,
   isGuest,
 }: CheckoutProviderProps) {
-  const [selectedPaymentMethodCode, setSelectedPaymentMethodCode] = useState<string | null>(
-    paymentMethods.length === 1 ? paymentMethods[0].code : null
-  );
+  const [selectedPaymentMethodCode, setSelectedPaymentMethodCode] = useState<
+    string | null
+  >(paymentMethods.length === 1 ? paymentMethods[0].code : null);
+  const [mfsMobileNumber, setMfsMobileNumber] = useState("");
 
   return (
     <CheckoutContext.Provider
@@ -87,6 +90,8 @@ export function CheckoutProvider({
         paymentMethods,
         selectedPaymentMethodCode,
         setSelectedPaymentMethodCode,
+        mfsMobileNumber,
+        setMfsMobileNumber,
         isGuest,
       }}
     >
@@ -98,7 +103,7 @@ export function CheckoutProvider({
 export function useCheckout() {
   const context = useContext(CheckoutContext);
   if (!context) {
-    throw new Error('useCheckout must be used within CheckoutProvider');
+    throw new Error("useCheckout must be used within CheckoutProvider");
   }
   return context;
 }
