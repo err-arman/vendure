@@ -9,6 +9,9 @@ import { SITE_NAME, SITE_URL, buildCanonicalUrl } from "@/lib/metadata";
 import { getTranslations } from "next-intl/server";
 import { toOgLocale } from "@/i18n/locale-utils";
 import { query } from "@/lib/vendure/api";
+import { getPreOrderInfoByProductIds } from "@/lib/vendure/preorder";
+import { getProductCardId } from "@/lib/vendure/product-card";
+import type { PreOrderInfo } from "@/lib/preorder";
 import {
   GetFacetsQuery,
   GetTopCollectionsQuery,
@@ -68,6 +71,12 @@ async function HomeProducts() {
   // Only render sections that actually have products.
   const sections = allSections.filter((s) => s.items.length > 0);
 
+  const allItems = sections.flatMap((section) => section.items);
+  const preOrderByProductId = await getPreOrderInfoByProductIds(
+    allItems.map((item) => getProductCardId(item)),
+    { languageCode: locale, currencyCode },
+  ).catch((): Record<string, PreOrderInfo> => ({}));
+
   return (
     <section
       id="products"
@@ -76,6 +85,7 @@ async function HomeProducts() {
       <CollectionProductSections
         sections={sections}
         pageSize={PAGE_SIZE}
+        preOrderByProductId={preOrderByProductId}
         roastFacet={
           roastFacet
             ? {

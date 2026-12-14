@@ -8,15 +8,18 @@ import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { ProductCardAction } from "@/components/commerce/product-card-action";
 import { WhatsAppButton } from "@/components/commerce/whatsapp-button";
+import type { PreOrderInfo } from "@/lib/preorder";
 
 interface ProductCardProps {
   product: FragmentOf<typeof ProductCardFragment> | null | undefined;
   collectionSlug?: string;
+  preOrder?: PreOrderInfo | null;
 }
 
 export function ProductCard({
   product: productProp,
   collectionSlug,
+  preOrder,
 }: ProductCardProps) {
   const t = useTranslations("Product");
   const product = productProp
@@ -47,6 +50,27 @@ export function ProductCard({
     priceWithTax.min !== priceWithTax.max;
 
   const descriptionText = product.description?.replace(/<[^>]*>/g, "").trim();
+
+  // A pre-order product may legitimately have no saleable stock. Only show the
+  // regular "out of stock" label once it is no longer in a pre-order phase.
+  const showOutOfStock =
+    !product.inStock &&
+    (!preOrder?.isPreOrder || preOrder.phase === "released");
+
+  const preOrderBadge =
+    preOrder?.phase === "coming-soon"
+      ? t("comingSoon")
+      : preOrder?.phase === "open"
+        ? t("preOrder")
+        : null;
+
+  // Show the release date on pre-order listings until the product is released.
+  // The label is pre-formatted on the server to avoid timezone differences
+  // between the server render and hydration.
+  const releaseDateLabel =
+    preOrder?.isPreOrder && preOrder.phase !== "released"
+      ? preOrder.releaseDateLabel
+      : null;
 
   const desktopPriceLabel =
     priceWithTax?.__typename === "PriceRange" ? (
@@ -88,15 +112,25 @@ export function ProductCard({
                 <p className="text-center text-sm font-bold uppercase tracking-wide text-[#111827]">
                   {product.productName}
                 </p>
-                {!product.inStock && (
+                {showOutOfStock && (
                   <p className="mt-1 text-center text-[11px] font-semibold uppercase tracking-wide text-red-600">
                     {t("outOfStock")}
+                  </p>
+                )}
+                {releaseDateLabel && (
+                  <p className="mt-1 text-center text-[11px] font-medium text-[#555B46]">
+                    {t("releasesOn", { date: releaseDateLabel })}
                   </p>
                 )}
               </div>
 
               {/* Image */}
               <div className="relative aspect-square overflow-hidden">
+                {preOrderBadge && (
+                  <span className="absolute left-3 top-3 z-20 rounded-full bg-primary px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-primary-foreground shadow-sm">
+                    {preOrderBadge}
+                  </span>
+                )}
                 {product.productAsset ? (
                   <Image
                     src={product.productAsset.preview}
@@ -146,6 +180,7 @@ export function ProductCard({
             productSlug={product.slug}
             currencyCode={product.currencyCode}
             inStock={product.inStock}
+            preOrder={preOrder}
             className={(inCart, outOfStock) =>
               `absolute right-11 top-12 z-30 flex h-8 w-11 items-center justify-center rounded-lg shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#A3B18A] focus:ring-offset-2 ${
                 outOfStock
@@ -172,6 +207,12 @@ export function ProductCard({
               <h3 className="text-[14px] font-semibold leading-[20px] text-[#111827]">
                 {product.productName}
               </h3>
+
+              {releaseDateLabel && (
+                <p className="mt-0.5 text-[10px] font-semibold text-[#555B46]">
+                  {t("releasesOn", { date: releaseDateLabel })}
+                </p>
+              )}
 
               {/* Price */}
               <div className="mt-1">
@@ -210,7 +251,7 @@ export function ProductCard({
 
             {/* Bottom row */}
             <div className="mt-auto flex items-center pt-2">
-              {!product.inStock && (
+              {showOutOfStock && (
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-red-600">
                   {t("outOfStock")}
                 </span>
@@ -219,9 +260,14 @@ export function ProductCard({
           </div>
 
           {/* Right image */}
-          <div className="relative w-[110px] shrink-0 self-start">
+          <div className="relative w-[110px] shrink-0 self-stretch">
             <Link href={productHref} className="block">
               <div className="relative aspect-square overflow-hidden rounded-xl bg-[#f3f4f6]">
+                {preOrderBadge && (
+                  <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-primary px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-primary-foreground shadow-sm">
+                    {preOrderBadge}
+                  </span>
+                )}
                 {product.productAsset ? (
                   <Image
                     src={product.productAsset.preview}
@@ -249,6 +295,7 @@ export function ProductCard({
                 productSlug={product.slug}
                 currencyCode={product.currencyCode}
                 inStock={product.inStock}
+                preOrder={preOrder}
                 className={(inCart, outOfStock) =>
                   `flex h-9 w-9 items-center justify-center rounded-full shadow-md transition-all ${
                     outOfStock

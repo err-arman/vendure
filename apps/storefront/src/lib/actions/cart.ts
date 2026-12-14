@@ -6,6 +6,11 @@ import { getActiveCurrencyCode } from "@/lib/currency-server";
 import { updateTag } from "next/cache";
 import { GetActiveOrderQuery, GetProductVariantsQuery, GetProductForPickerQuery } from "@/lib/vendure/queries";
 import { AddToCartMutation } from "@/lib/vendure/mutations";
+import {
+  readPreOrderFields,
+  resolvePreOrder,
+  type PreOrderInfo,
+} from "@/lib/preorder";
 import { getLocale, getTranslations } from "next-intl/server";
 
 export async function getActiveOrderProductIds(): Promise<{
@@ -81,6 +86,7 @@ export interface PickerProduct {
   id: string;
   name: string;
   asset?: string | null;
+  preOrder: PreOrderInfo;
   variants: PickerVariant[];
   optionGroups: PickerOptionGroup[];
 }
@@ -103,6 +109,7 @@ export async function getProductForPicker(
         id: product.id,
         name: product.name,
         asset: product.assets?.[0]?.preview ?? null,
+        preOrder: resolvePreOrder(readPreOrderFields(product.customFields)),
         variants: product.variants.map((v) => ({
           id: v.id,
           name: v.name,

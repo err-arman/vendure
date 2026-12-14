@@ -7,20 +7,24 @@ import {useTranslations} from 'next-intl';
 import {FragmentOf} from '@/graphql';
 import {ProductCardFragment} from '@/lib/vendure/fragments';
 import type {LoadMoreQuery} from '@/app/api/products/page/route';
+import {getProductCardId} from '@/lib/vendure/product-card';
+import type {PreOrderInfo} from '@/lib/preorder';
 
 interface ProductGridClientProps {
     items: Array<FragmentOf<typeof ProductCardFragment>>;
     totalItems: number;
     query: LoadMoreQuery;
+    preOrderByProductId: Record<string, PreOrderInfo>;
 }
 
 type LoadMoreItem = FragmentOf<typeof ProductCardFragment>;
 
 const STEP = 8;
 
-export function ProductGridClient({items, totalItems, query}: ProductGridClientProps) {
+export function ProductGridClient({items, totalItems, query, preOrderByProductId}: ProductGridClientProps) {
     const t = useTranslations('Product');
     const [visibleItems, setVisibleItems] = useState<LoadMoreItem[]>(items);
+    const [preOrderMap, setPreOrderMap] = useState<Record<string, PreOrderInfo>>(preOrderByProductId);
     const [loading, setLoading] = useState(false);
 
     const loadedCount = visibleItems.length;
@@ -42,8 +46,17 @@ export function ProductGridClient({items, totalItems, query}: ProductGridClientP
             if (!response.ok) {
                 throw new Error('Failed to load more products');
             }
-            const data = await response.json();
-            setVisibleItems((prev) => [...prev, ...data.items]);
+            const data = (await response.json()) as {
+                items?: LoadMoreItem[];
+                preOrderByProductId?: Record<string, PreOrderInfo>;
+            };
+            if (data.items?.length) {
+                const nextItems = data.items;
+                setVisibleItems((prev) => [...prev, ...nextItems]);
+            }
+            if (data.preOrderByProductId) {
+                setPreOrderMap((prev) => ({...prev, ...data.preOrderByProductId}));
+            }
         } catch {
             // Non-fatal: keep the current items, allow retry.
         } finally {
@@ -67,6 +80,7 @@ export function ProductGridClient({items, totalItems, query}: ProductGridClientP
                         key={'product-grid-item' + i}
                         product={product}
                         collectionSlug={query.collectionSlug}
+                        preOrder={preOrderMap[getProductCardId(product)]}
                     />
                 ))}
             </div>

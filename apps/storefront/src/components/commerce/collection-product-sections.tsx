@@ -15,6 +15,8 @@ import { Image as ImageIcon, Search } from "lucide-react";
 import { Price } from "@/components/commerce/price";
 import type { SearchSuggestion } from "@/components/commerce/search-controls";
 import { ALL_ROASTS, RoastFilter } from "@/components/commerce/roast-filter";
+import type { PreOrderInfo } from "@/lib/preorder";
+import { getProductCardId } from "@/lib/vendure/product-card";
 
 const SUGGESTION_ENDPOINT = "/api/search";
 const SUGGESTION_LIMIT = 6;
@@ -45,6 +47,7 @@ interface CollectionProductSectionsProps {
   sections: Section[];
   pageSize: number;
   roastFacet?: RoastFacet;
+  preOrderByProductId?: Record<string, PreOrderInfo>;
 }
 
 function ProductSection({
@@ -53,7 +56,12 @@ function ProductSection({
   items,
   pageSize,
   scrollOffset,
-}: Section & { pageSize: number; scrollOffset: number }) {
+  preOrderByProductId,
+}: Section & {
+  pageSize: number;
+  scrollOffset: number;
+  preOrderByProductId?: Record<string, PreOrderInfo>;
+}) {
   const t = useTranslations("Product");
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -101,6 +109,7 @@ function ProductSection({
                 key={`${id}-product-${i}`}
                 product={product}
                 collectionSlug={id}
+                preOrder={preOrderByProductId?.[getProductCardId(product)]}
               />
             ))}
           </div>
@@ -121,6 +130,7 @@ export function CollectionProductSections({
   sections,
   pageSize,
   roastFacet,
+  preOrderByProductId,
 }: CollectionProductSectionsProps) {
   const t = useTranslations("Product");
   const [query, setQuery] = useState("");
@@ -524,6 +534,7 @@ export function CollectionProductSections({
               items={section.items}
               pageSize={pageSize}
               scrollOffset={stickyOffset}
+              preOrderByProductId={preOrderByProductId}
             />
           ))
         )}

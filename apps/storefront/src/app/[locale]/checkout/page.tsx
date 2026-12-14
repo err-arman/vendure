@@ -7,7 +7,7 @@ import {
     GetActiveOrderForCheckoutQuery,
     GetCustomerAddressesQuery,
     GetEligiblePaymentMethodsQuery,
-    GetEligibleShippingMethodsQuery,
+    GetActiveDeliveryAreasQuery,
 } from '@/lib/vendure/queries';
 import {redirect} from '@/i18n/navigation';
 import CheckoutFlow from './checkout-flow';
@@ -32,14 +32,14 @@ export default async function CheckoutPage() {
     const customer = await getActiveCustomer();
     const isGuest = !customer;
 
-    const [orderRes, addressesRes, countries, shippingMethodsRes, paymentMethodsRes] =
+    const [orderRes, addressesRes, countries, deliveryAreasRes, paymentMethodsRes] =
         await Promise.all([
             query(GetActiveOrderForCheckoutQuery, {}, {useAuthToken: true, currencyCode}),
             isGuest
                 ? Promise.resolve({ data: { activeCustomer: null } })
                 : query(GetCustomerAddressesQuery, {}, {useAuthToken: true}),
             getAvailableCountriesCached(locale),
-            query(GetEligibleShippingMethodsQuery, {}, {useAuthToken: true, currencyCode}),
+            query(GetActiveDeliveryAreasQuery, {}, {useAuthToken: true, currencyCode}),
             query(GetEligiblePaymentMethodsQuery, {}, {useAuthToken: true, currencyCode}),
         ]);
 
@@ -54,7 +54,7 @@ export default async function CheckoutPage() {
     }
 
     const addresses = addressesRes.data.activeCustomer?.addresses || [];
-    const shippingMethods = shippingMethodsRes.data.eligibleShippingMethods || [];
+    const deliveryAreas = deliveryAreasRes.data.activeDeliveryAreas || [];
     const paymentMethods =
         paymentMethodsRes.data.eligiblePaymentMethods?.filter((m) => m.isEligible) || [];
 
@@ -65,7 +65,7 @@ export default async function CheckoutPage() {
                 order={activeOrder}
                 addresses={addresses}
                 countries={countries}
-                shippingMethods={shippingMethods}
+                deliveryAreas={deliveryAreas}
                 paymentMethods={paymentMethods}
                 isGuest={isGuest}
             >

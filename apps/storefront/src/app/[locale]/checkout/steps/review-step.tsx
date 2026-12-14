@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Loader2, MapPin, Truck, CreditCard, Edit, Mail } from 'lucide-react';
+import { Loader2, MapPin, CreditCard, Edit, Mail } from 'lucide-react';
 import { useCheckout } from '../checkout-provider';
 import { placeOrder as placeOrderAction } from '../actions';
 import { Price } from '@/components/commerce/price';
 import {useTranslations} from 'next-intl';
 
 interface ReviewStepProps {
-  onEditStep: (step: 'contact' | 'shipping' | 'delivery' | 'payment') => void;
+  onEditStep: (step: 'contact' | 'shipping' | 'payment') => void;
 }
 
 export default function ReviewStep({ onEditStep }: ReviewStepProps) {
@@ -81,7 +81,9 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
                   {order.shippingAddress.streetLine2 && `, ${order.shippingAddress.streetLine2}`}
                 </p>
                 <p className="text-muted-foreground">
-                  {order.shippingAddress.city}, {order.shippingAddress.province} {order.shippingAddress.postalCode}
+                  {[order.shippingAddress.city, order.shippingAddress.province, order.shippingAddress.postalCode]
+                    .filter(Boolean)
+                    .join(', ')}
                 </p>
                 <p className="text-muted-foreground">{order.shippingAddress.country}</p>
                 <p className="text-muted-foreground">{order.shippingAddress.phoneNumber}</p>
@@ -100,33 +102,33 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
           )}
         </div>
 
-        {/* Delivery Method */}
+        {/* Delivery Area */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Truck className="h-5 w-5 text-muted-foreground" />
-            <h4 className="font-medium">{t('deliveryMethod')}</h4>
+            <MapPin className="h-5 w-5 text-muted-foreground" />
+            <h4 className="font-medium">{t('deliveryArea')}</h4>
           </div>
-          {order.shippingLines && order.shippingLines.length > 0 ? (
+          {order.deliveryArea ? (
             <div className="text-sm space-y-3">
               <div>
-                <p className="font-medium">{order.shippingLines[0].shippingMethod.name}</p>
+                <p className="font-medium">{order.deliveryArea.name}</p>
                 <p className="text-muted-foreground">
-                  {order.shippingLines[0].priceWithTax === 0
+                  {order.deliveryArea.priceWithTax === 0
                     ? t('free')
-                    : <Price value={order.shippingLines[0].priceWithTax} currencyCode={order.currencyCode} />}
+                    : <Price value={order.deliveryArea.priceWithTax} currencyCode={order.currencyCode} />}
                 </p>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => onEditStep('delivery')}
+                onClick={() => onEditStep('shipping')}
               >
                 <Edit className="h-4 w-4 mr-1" />
                 {t('edit')}
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">{t('noDeliveryMethod')}</p>
+            <p className="text-sm text-muted-foreground">{t('noDeliveryArea')}</p>
           )}
         </div>
 
@@ -163,7 +165,7 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
 
       <Button
         onClick={handlePlaceOrder}
-        disabled={loading || !order.shippingAddress || !order.shippingLines?.length || !selectedPaymentMethodCode}
+        disabled={loading || !order.shippingAddress || !order.deliveryArea || !order.shippingLines?.length || !selectedPaymentMethodCode}
         size="lg"
         className="w-full"
       >
@@ -171,7 +173,7 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
         {t('placeOrder')}
       </Button>
 
-      {(!order.shippingAddress || !order.shippingLines?.length || !selectedPaymentMethodCode) && (
+      {(!order.shippingAddress || !order.deliveryArea || !order.shippingLines?.length || !selectedPaymentMethodCode) && (
         <p className="text-sm text-destructive text-center">
           {t('completeAllSteps')}
         </p>

@@ -46,6 +46,10 @@ const GetOrderByCodeQuery = graphql(`
                 postalCode
                 country
             }
+            deliveryArea {
+                name
+                priceWithTax
+            }
         }
     }
 `);
@@ -147,6 +151,21 @@ export async function OrderConfirmation({paramsPromise}: OrderConfirmationProps)
                                 {order.shippingAddress.postalCode}
                             </p>
                             <p className="text-sm text-muted-foreground">{order.shippingAddress.country}</p>
+                        </CardContent>
+                    </Card>
+                )}
+
+                {order.deliveryArea && (
+                    <Card className="mb-8">
+                        <CardHeader>
+                            <CardTitle>{t('deliveryArea')}</CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex items-center justify-between">
+                            <p className="font-medium">{order.deliveryArea.name}</p>
+                            <Price
+                                value={order.deliveryArea.priceWithTax}
+                                currencyCode={order.currencyCode}
+                            />
                         </CardContent>
                     </Card>
                 )}

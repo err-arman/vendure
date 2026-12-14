@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { SearchProductsQuery } from "@/lib/vendure/queries";
 import { buildSearchInput } from "@/lib/search-helpers";
 import { query } from "@/lib/vendure/api";
+import { getPreOrderInfoByProductIds } from "@/lib/vendure/preorder";
+import { getProductCardId } from "@/lib/vendure/product-card";
 
 export interface LoadMoreQuery {
     searchParams: { [key: string]: string | string[] | undefined };
@@ -46,9 +48,18 @@ export async function POST(request: NextRequest) {
             { languageCode: locale, currencyCode },
         );
 
+        const items = result.data.search.items;
+        // Pre-order custom fields are not part of SearchResult; enrich the
+        // next page here so client-side cards keep the same badges.
+        const preOrderByProductId = await getPreOrderInfoByProductIds(
+            items.map((item) => getProductCardId(item)),
+            { languageCode: locale, currencyCode },
+        ).catch(() => ({}));
+
         return NextResponse.json({
-            items: result.data.search.items,
+            items,
             totalItems: result.data.search.totalItems,
+            preOrderByProductId,
         });
     } catch (error) {
         return NextResponse.json(

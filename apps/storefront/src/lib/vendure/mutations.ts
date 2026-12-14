@@ -220,6 +220,64 @@ export const SetOrderBillingAddressMutation = graphql(`
   }
 `);
 
+export const SetOrderDeliveryAreaMutation = graphql(`
+  mutation SetOrderDeliveryArea($input: SetOrderDeliveryAreaInput!) {
+    setOrderDeliveryArea(input: $input) {
+      __typename
+      ... on Order {
+        id
+        state
+        shipping
+        shippingWithTax
+        total
+        totalWithTax
+        deliveryArea {
+          deliveryAreaId
+          name
+          price
+          priceWithTax
+          selectedAt
+          frozenAt
+        }
+        shippingLines {
+          id
+          priceWithTax
+          shippingMethod {
+            id
+            name
+            code
+          }
+        }
+      }
+      ... on DeliveryAreaNotFoundError {
+        errorCode
+        message
+      }
+      ... on DeliveryAreaIneligibleError {
+        errorCode
+        message
+        reason
+      }
+      ... on DeliveryAreaConfigurationError {
+        errorCode
+        message
+      }
+      ... on NoActiveOrderError {
+        errorCode
+        message
+      }
+      ... on OrderModificationError {
+        errorCode
+        message
+      }
+      ... on IneligibleShippingMethodError {
+        errorCode
+        message
+      }
+    }
+  }
+`);
+
 export const SetOrderShippingMethodMutation = graphql(`
   mutation SetOrderShippingMethod($shippingMethodId: [ID!]!) {
     setOrderShippingMethod(shippingMethodId: $shippingMethodId) {

@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { createContext, useContext, ReactNode, useState } from 'react';
-import { CheckoutOrder } from './types';
+import { createContext, useContext, ReactNode, useState } from "react";
+import { CheckoutOrder } from "./types";
 
 interface CustomerAddress {
   id: string;
@@ -24,11 +24,11 @@ interface Country {
   name: string;
 }
 
-interface ShippingMethod {
+interface DeliveryAreaQuote {
   id: string;
   name: string;
-  code: string;
   description?: string | null;
+  price: number;
   priceWithTax: number;
 }
 
@@ -45,10 +45,12 @@ interface CheckoutContextType {
   order: CheckoutOrder;
   addresses: CustomerAddress[];
   countries: Country[];
-  shippingMethods: ShippingMethod[];
+  deliveryAreas: DeliveryAreaQuote[];
   paymentMethods: PaymentMethod[];
   selectedPaymentMethodCode: string | null;
   setSelectedPaymentMethodCode: (code: string | null) => void;
+  mfsMobileNumber: string;
+  setMfsMobileNumber: (value: string) => void;
   isGuest: boolean;
 }
 
@@ -59,7 +61,7 @@ interface CheckoutProviderProps {
   order: CheckoutOrder;
   addresses: CustomerAddress[];
   countries: Country[];
-  shippingMethods: ShippingMethod[];
+  deliveryAreas: DeliveryAreaQuote[];
   paymentMethods: PaymentMethod[];
   isGuest: boolean;
 }
@@ -69,13 +71,14 @@ export function CheckoutProvider({
   order,
   addresses,
   countries,
-  shippingMethods,
+  deliveryAreas,
   paymentMethods,
   isGuest,
 }: CheckoutProviderProps) {
-  const [selectedPaymentMethodCode, setSelectedPaymentMethodCode] = useState<string | null>(
-    paymentMethods.length === 1 ? paymentMethods[0].code : null
-  );
+  const [selectedPaymentMethodCode, setSelectedPaymentMethodCode] = useState<
+    string | null
+  >(paymentMethods.length === 1 ? paymentMethods[0].code : null);
+  const [mfsMobileNumber, setMfsMobileNumber] = useState("");
 
   return (
     <CheckoutContext.Provider
@@ -83,10 +86,12 @@ export function CheckoutProvider({
         order,
         addresses,
         countries,
-        shippingMethods,
+        deliveryAreas,
         paymentMethods,
         selectedPaymentMethodCode,
         setSelectedPaymentMethodCode,
+        mfsMobileNumber,
+        setMfsMobileNumber,
         isGuest,
       }}
     >
@@ -98,7 +103,7 @@ export function CheckoutProvider({
 export function useCheckout() {
   const context = useContext(CheckoutContext);
   if (!context) {
-    throw new Error('useCheckout must be used within CheckoutProvider');
+    throw new Error("useCheckout must be used within CheckoutProvider");
   }
   return context;
 }

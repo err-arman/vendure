@@ -58,6 +58,41 @@
 - Multi-currency support with persistent currency selection
 - Locale-aware price formatting
 
+## Pre-order support
+
+Pre-order state is driven by four Product custom fields defined in
+`apps/server/src/vendure-config.ts`:
+
+- `isPreOrder` (boolean)
+- `releaseDate` (datetime)
+- `preOrderStartDate` (datetime)
+- `preOrderEndDate` (datetime)
+
+The server resolves the phase from these fields on every render (using one
+instant per request/batch): `coming-soon` before the start date, `open` inside
+the window, `ended` after the end date, and `released` once the release date is
+reached. Product cards show a `Pre-order` / `Coming Soon` badge and a
+`Releases <date>` line until the product is released.
+
+The server-side `PreOrderPlugin` also tags every order when it is placed with a
+read-only `preOrder` flag and the earliest `preOrderReleaseDate` of its
+pre-order items. The admin order list shows this as the `Pre Order` column, and
+the order detail page shows an `Order type` block. Orders placed before the
+plugin existed show `—` / `Not tracked`, because the snapshot is intentionally
+not guessed from the product's current settings.
+
+The search index does not return custom fields, so listing pages enrich their
+search results with a separate `products(options: { filter: { id: { in: ... } } })`
+query. Product detail and variant-picker queries request `customFields`
+directly.
+
+**Inventory note:** Vendure's `addItemToOrder` limits the quantity to the
+saleable stock level. A pre-order product that is not yet in stock must either
+disable inventory tracking on its variants (`trackInventory: false`) or keep a
+positive stock level until release. If pre-orders must be allowed against zero
+tracked stock, a backend stock-strategy change is required; the storefront
+cannot bypass Vendure's stock check.
+
 ## Getting Started
 
 First, run the development server:

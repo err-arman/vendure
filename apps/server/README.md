@@ -110,6 +110,25 @@ bunx vendure add
 
 and select `[Plugin] Create a new Vendure plugin`.
 
+### Pre-order tracking
+
+`src/plugins/pre-order` stores a snapshot of the pre-order state on each order
+instead of recomputing it later, because product pre-order flags change over
+time:
+
+- `pre-order.plugin.ts` adds two read-only `Order` custom fields: `preOrder`
+  (boolean) and `preOrderReleaseDate` (datetime).
+- `subscribers/order-pre-order-snapshot.subscriber.ts` listens for
+  `OrderPlacedEvent` and writes `preOrder` plus the earliest release date of the
+  order's pre-order lines. It mirrors the storefront's phase logic, so only
+  products inside the open pre-order window count.
+- `dashboard/` adds the `Pre Order` column to the order list and an
+  `Order type` block to the order detail page.
+
+Orders placed before this plugin existed keep `NULL` and show as `—` /
+`Not tracked`; they are intentionally not backfilled. The two columns are
+created by `src/migrations/1780200000000-AddOrderPreOrderFields.ts`.
+
 ## Migrations
 
 [Migrations](https://www.vendure.io/docs/developer-guide/migrations/) allow safe updates to the database schema. Migrations
