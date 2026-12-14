@@ -9,12 +9,11 @@ import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Field, FieldLabel, FieldError, FieldGroup } from '@/components/ui/field';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { Loader2 } from 'lucide-react';
 import { useRouter } from '@/i18n/navigation';
 import { useCheckout } from '../checkout-provider';
 import { setDeliveryArea, setShippingAddress, createCustomerAddress } from '../actions';
-import { CountrySelect } from '@/components/shared/country-select';
 import {useTranslations} from 'next-intl';
 
 interface ShippingAddressStepProps {
@@ -26,10 +25,12 @@ interface AddressFormData {
   streetLine1: string;
   streetLine2?: string;
   city: string;
-  province: string;
-  postalCode: string;
-  countryCode: string;
   phoneNumber: string;
+  // Not collected by this form. Kept in the payload so Vendure still receives
+  // a complete address (countryCode is required by its address input).
+  province?: string;
+  postalCode?: string;
+  countryCode?: string;
   company?: string;
 }
 
@@ -61,6 +62,14 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
   const [saving, setSaving] = useState(false);
   const [useSameForBilling, setUseSameForBilling] = useState(true);
 
+  // The storefront ships to one country, so the country input is not shown.
+  // Vendure still requires a countryCode, so it is resolved here: the country
+  // already on the order, then the channel's available countries.
+  const defaultCountryCode =
+    countries.find(c => c.name === order.shippingAddress?.country)?.code ||
+    countries[0]?.code ||
+    'BD';
+
   const getDefaultFormValues = (): Partial<AddressFormData> => {
     const customerFullName = order.customer
       ? `${order.customer.firstName} ${order.customer.lastName}`.trim()
@@ -74,20 +83,34 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
         city: order.shippingAddress.city || '',
         province: order.shippingAddress.province || '',
         postalCode: order.shippingAddress.postalCode || '',
-        countryCode: countries.find(c => c.name === order.shippingAddress?.country)?.code || countries[0]?.code || 'US',
+        countryCode: countries.find(c => c.name === order.shippingAddress?.country)?.code || defaultCountryCode,
         phoneNumber: order.shippingAddress.phoneNumber || order.customer?.phoneNumber || '',
         company: order.shippingAddress.company || '',
       };
     }
     return {
       fullName: customerFullName,
-      countryCode: countries[0]?.code || 'US',
+      countryCode: defaultCountryCode,
       phoneNumber: order.customer?.phoneNumber || '',
     };
   };
 
-  const { register, handleSubmit, formState: { errors }, reset, control } = useForm<AddressFormData>({
+  const { register, handleSubmit, formState: { errors }, reset } = useForm<AddressFormData>({
     defaultValues: getDefaultFormValues()
+  });
+
+  const buildAddressInput = (
+    data: AddressFormData,
+  ): Parameters<typeof setShippingAddress>[0] => ({
+    fullName: data.fullName,
+    streetLine1: data.streetLine1,
+    streetLine2: data.streetLine2,
+    city: data.city,
+    phoneNumber: data.phoneNumber,
+    company: data.company || '',
+    province: data.province || '',
+    postalCode: data.postalCode || '',
+    countryCode: data.countryCode || defaultCountryCode,
   });
 
   const renderDeliveryAreaField = () => (
@@ -143,7 +166,7 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
   const onSaveNewAddress = async (data: AddressFormData) => {
     setSaving(true);
     try {
-      const newAddress = await createCustomerAddress(data);
+      const newAddress = await createCustomerAddress(buildAddressInput(data));
       setDialogOpen(false);
       reset();
       router.refresh();
@@ -161,7 +184,7 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
 
     setLoading(true);
     try {
-      await setShippingAddress(data, useSameForBilling);
+      await setShippingAddress(buildAddressInput(data), useSameForBilling);
       await setDeliveryArea(selectedAreaId);
       router.refresh();
       onComplete();
@@ -188,11 +211,6 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
               </Field>
 
               <Field className="col-span-2">
-                <FieldLabel htmlFor="company">{t('company')}</FieldLabel>
-                <Input id="company" {...register('company')} />
-              </Field>
-
-              <Field className="col-span-2">
                 <FieldLabel htmlFor="streetLine1">{t('streetAddress')}</FieldLabel>
                 <Input
                   id="streetLine1"
@@ -213,42 +231,6 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                   {...register('city', { required: t('cityRequired') })}
                 />
                 <FieldError>{errors.city?.message}</FieldError>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="province">{t('stateProvince')}</FieldLabel>
-                <Input
-                  id="province"
-                  {...register('province')}
-                />
-                <FieldError>{errors.province?.message}</FieldError>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="postalCode">{t('postalCode')}</FieldLabel>
-                <Input
-                  id="postalCode"
-                  {...register('postalCode', { required: t('postalCodeRequired') })}
-                />
-                <FieldError>{errors.postalCode?.message}</FieldError>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="countryCode">{t('country')}</FieldLabel>
-                <Controller
-                  name="countryCode"
-                  control={control}
-                  rules={{ required: t('countryRequired') }}
-                  render={({ field }) => (
-                    <CountrySelect
-                      countries={countries}
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={loading}
-                    />
-                  )}
-                />
-                <FieldError>{errors.countryCode?.message}</FieldError>
               </Field>
 
               {renderDeliveryAreaField()}
@@ -307,7 +289,9 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                         {address.streetLine2 && `, ${address.streetLine2}`}
                       </p>
                       <p className="text-sm text-muted-foreground">
-                        {address.city}, {address.province} {address.postalCode}
+                        {[address.city, address.province, address.postalCode]
+                          .filter(Boolean)
+                          .join(', ')}
                       </p>
                       <p className="text-sm text-muted-foreground">{address.country.name}</p>
                       <p className="text-sm text-muted-foreground">{address.phoneNumber}</p>
@@ -369,11 +353,6 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                       </Field>
 
                       <Field className="col-span-2">
-                        <FieldLabel htmlFor="company">{t('company')}</FieldLabel>
-                        <Input id="company" {...register('company')} />
-                      </Field>
-
-                      <Field className="col-span-2">
                         <FieldLabel htmlFor="streetLine1">{t('streetAddress')}</FieldLabel>
                         <Input
                           id="streetLine1"
@@ -394,42 +373,6 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                           {...register('city')}
                         />
                         <FieldError>{errors.city?.message}</FieldError>
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="province">{t('stateProvince')}</FieldLabel>
-                        <Input
-                          id="province"
-                          {...register('province')}
-                        />
-                        <FieldError>{errors.province?.message}</FieldError>
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="postalCode">{t('postalCodeLabel')}</FieldLabel>
-                        <Input
-                          id="postalCode"
-                          {...register('postalCode')}
-                        />
-                        <FieldError>{errors.postalCode?.message}</FieldError>
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="countryCode">{t('country')}</FieldLabel>
-                        <Controller
-                          name="countryCode"
-                          control={control}
-                          rules={{ required: t('countryRequired') }}
-                          render={({ field }) => (
-                            <CountrySelect
-                              countries={countries}
-                              value={field.value}
-                              onValueChange={field.onChange}
-                              disabled={saving}
-                            />
-                          )}
-                        />
-                        <FieldError>{errors.countryCode?.message}</FieldError>
                       </Field>
 
                       <Field className="col-span-2">
@@ -486,11 +429,6 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                   </Field>
 
                   <Field className="col-span-2">
-                    <FieldLabel htmlFor="company">{t('company')}</FieldLabel>
-                    <Input id="company" {...register('company')} />
-                  </Field>
-
-                  <Field className="col-span-2">
                     <FieldLabel htmlFor="streetLine1">{t('streetAddress')}</FieldLabel>
                     <Input
                       id="streetLine1"
@@ -511,42 +449,6 @@ export default function ShippingAddressStep({ onComplete }: ShippingAddressStepP
                       {...register('city')}
                     />
                     <FieldError>{errors.city?.message}</FieldError>
-                  </Field>
-
-                  <Field>
-                    <FieldLabel htmlFor="province">{t('stateProvince')}</FieldLabel>
-                    <Input
-                      id="province"
-                      {...register('province')}
-                    />
-                    <FieldError>{errors.province?.message}</FieldError>
-                  </Field>
-
-                  <Field>
-                    <FieldLabel htmlFor="postalCode">{t('postalCodeLabel')}</FieldLabel>
-                    <Input
-                      id="postalCode"
-                      {...register('postalCode')}
-                    />
-                    <FieldError>{errors.postalCode?.message}</FieldError>
-                  </Field>
-
-                  <Field>
-                    <FieldLabel htmlFor="countryCode">{t('country')}</FieldLabel>
-                    <Controller
-                      name="countryCode"
-                      control={control}
-                      rules={{ required: t('countryRequired') }}
-                      render={({ field }) => (
-                        <CountrySelect
-                          countries={countries}
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          disabled={saving}
-                        />
-                      )}
-                    />
-                    <FieldError>{errors.countryCode?.message}</FieldError>
                   </Field>
 
                   <Field className="col-span-2">

@@ -81,7 +81,9 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
                   {order.shippingAddress.streetLine2 && `, ${order.shippingAddress.streetLine2}`}
                 </p>
                 <p className="text-muted-foreground">
-                  {order.shippingAddress.city}, {order.shippingAddress.province} {order.shippingAddress.postalCode}
+                  {[order.shippingAddress.city, order.shippingAddress.province, order.shippingAddress.postalCode]
+                    .filter(Boolean)
+                    .join(', ')}
                 </p>
                 <p className="text-muted-foreground">{order.shippingAddress.country}</p>
                 <p className="text-muted-foreground">{order.shippingAddress.phoneNumber}</p>
