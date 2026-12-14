@@ -23,6 +23,7 @@ import {
     withGrindDefaults,
     type ConditionalOptionRule,
 } from '@/lib/vendure/conditional-options';
+import type { PreOrderInfo } from '@/lib/preorder';
 
 interface ProductInfoProps {
     product: {
@@ -61,10 +62,12 @@ interface ProductInfoProps {
     };
     searchParams: { [key: string]: string | string[] | undefined };
     currencyCode: string;
+    preOrder?: PreOrderInfo | null;
+    releaseDateLabel?: string | null;
     conditionalRules?: ConditionalOptionRule[];
 }
 
-export function ProductInfo({product, searchParams, currencyCode, conditionalRules = CONDITIONAL_OPTION_RULES}: ProductInfoProps) {
+export function ProductInfo({product, searchParams, currencyCode, preOrder, releaseDateLabel, conditionalRules = CONDITIONAL_OPTION_RULES}: ProductInfoProps) {
     const t = useTranslations('Product');
     const pathname = usePathname();
     const router = useRouter();
@@ -185,8 +188,32 @@ export function ProductInfo({product, searchParams, currencyCode, conditionalRul
         });
     };
 
-    const isInStock = selectedVariant && selectedVariant.stockLevel !== 'OUT_OF_STOCK';
-    const canAddToCart = selectedVariant && isInStock;
+    const isInStock = Boolean(selectedVariant && selectedVariant.stockLevel !== 'OUT_OF_STOCK');
+    const isPreOrderOpen = preOrder?.canPreOrder ?? false;
+    const isComingSoon = preOrder?.phase === 'coming-soon';
+    const isPreOrderEnded = preOrder?.phase === 'ended';
+    // `released` and `none` both mean the product is bought normally, so stock
+    // applies. During an open pre-order, the saleable-stock check is skipped.
+    const isNormalPurchase = !preOrder || preOrder.phase === 'none' || preOrder.phase === 'released';
+    const canAddToCart =
+        Boolean(selectedVariant) &&
+        (isPreOrderOpen || (isNormalPurchase && isInStock));
+
+    const addToCartLabel = isAdded
+        ? t('addedToCart')
+        : isPending
+            ? t('adding')
+            : !selectedVariant && visibleGroups.length > 0
+                ? t('selectOptions')
+                : isComingSoon
+                    ? t('comingSoon')
+                    : isPreOrderEnded
+                        ? t('preOrderEnded')
+                        : isPreOrderOpen
+                            ? t('preOrderNow')
+                            : !isInStock
+                                ? t('outOfStock')
+                                : t('addToCart');
 
     return (
         <div className="space-y-6">
@@ -196,6 +223,11 @@ export function ProductInfo({product, searchParams, currencyCode, conditionalRul
                 {selectedVariant && (
                     <p className="text-2xl md:text-3xl text-muted-foreground font-semibold mt-3">
                         <Price value={selectedVariant.priceWithTax} currencyCode={currencyCode}/>
+                    </p>
+                )}
+                {preOrder?.isPreOrder && releaseDateLabel && (
+                    <p className="text-sm font-medium text-muted-foreground">
+                        {t('releaseDate', {date: releaseDateLabel})}
                     </p>
                 )}
             </div>
@@ -287,10 +319,25 @@ export function ProductInfo({product, searchParams, currencyCode, conditionalRul
                 </div>
             )}
 
-            {/* Stock Status */}
+            {/* Stock / pre-order status */}
             {selectedVariant && (
                 <div className="text-sm">
-                    {isInStock ? (
+                    {isComingSoon ? (
+                        <span className="inline-flex items-center gap-1.5 text-amber-600 font-medium">
+                            <span className="h-2 w-2 rounded-full bg-amber-500" />
+                            {t('comingSoon')}
+                        </span>
+                    ) : isPreOrderEnded ? (
+                        <span className="inline-flex items-center gap-1.5 text-muted-foreground font-medium">
+                            <span className="h-2 w-2 rounded-full bg-muted-foreground" />
+                            {t('preOrderEnded')}
+                        </span>
+                    ) : isPreOrderOpen ? (
+                        <span className="inline-flex items-center gap-1.5 text-emerald-600 font-medium">
+                            <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                            {t('availableForPreOrder')}
+                        </span>
+                    ) : isInStock ? (
                         <span className="inline-flex items-center gap-1.5 text-green-600 font-medium">
                             <span className="h-2 w-2 rounded-full bg-green-600" />
                             {t('inStock')}
@@ -320,13 +367,7 @@ export function ProductInfo({product, searchParams, currencyCode, conditionalRul
                     ) : (
                         <>
                             <ShoppingCart className="mr-2 h-5 w-5"/>
-                            {isPending
-                                ? t('adding')
-                                : !selectedVariant && visibleGroups.length > 0
-                                    ? t('selectOptions')
-                                    : !isInStock
-                                        ? t('outOfStock')
-                                        : t('addToCart')}
+                            {addToCartLabel}
                         </>
                     )}
                 </Button>

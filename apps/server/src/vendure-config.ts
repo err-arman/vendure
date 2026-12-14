@@ -4,6 +4,7 @@ import {
   DefaultSchedulerPlugin,
   DefaultSearchPlugin,
   VendureConfig,
+  LanguageCode,
 } from "@vendure/core";
 import {
   defaultEmailHandlers,
@@ -18,6 +19,7 @@ import path from "path";
 import { StorefrontRevalidatePlugin } from "./plugins/storefront-revalidate.plugin";
 import { DeliveryAreaPlugin } from "./plugins/delivery-area/delivery-area.plugin";
 import { CourierServicesPlugin } from "./plugins/courier-services/courier-services.plugin";
+import { PreOrderPlugin } from "./plugins/pre-order/pre-order.plugin";
 
 const IS_DEV = process.env.APP_ENV === "dev";
 const serverPort = +process.env.PORT || 3000;
@@ -68,7 +70,37 @@ export const config: VendureConfig = {
   },
   // When adding or altering custom field definitions, the database will
   // need to be updated. See the "Migrations" section in README.md.
-  customFields: {},
+  customFields: {
+    Product: [
+      {
+        name: "isPreOrder",
+        type: "boolean",
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.en, value: "Enable Pre-order" }],
+        ui: { tab: "Pre-order" },
+      },
+      {
+        name: "releaseDate",
+        type: "datetime",
+        label: [{ languageCode: LanguageCode.en, value: "Release Date" }],
+        ui: { tab: "Pre-order" },
+      },
+      {
+        name: "preOrderStartDate",
+        type: "datetime",
+        label: [
+          { languageCode: LanguageCode.en, value: "Pre-order Start Date" },
+        ],
+        ui: { tab: "Pre-order" },
+      },
+      {
+        name: "preOrderEndDate",
+        type: "datetime",
+        label: [{ languageCode: LanguageCode.en, value: "Pre-order End Date" }],
+        ui: { tab: "Pre-order" },
+      },
+    ],
+  },
   plugins: [
     GraphiqlPlugin.init(),
     AssetServerPlugin.init({
@@ -109,5 +141,6 @@ export const config: VendureConfig = {
     StorefrontRevalidatePlugin,
     DeliveryAreaPlugin,
     CourierServicesPlugin,
+    PreOrderPlugin,
   ],
 };

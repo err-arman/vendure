@@ -67,6 +67,12 @@ export const GetProductDetailQuery = graphql(`
             name
             description
             slug
+            customFields {
+                isPreOrder
+                releaseDate
+                preOrderStartDate
+                preOrderEndDate
+            }
             assets {
                 id
                 preview
@@ -129,6 +135,12 @@ export const GetProductForPickerQuery = graphql(`
         product(slug: $slug) {
             id
             name
+            customFields {
+                isPreOrder
+                releaseDate
+                preOrderStartDate
+                preOrderEndDate
+            }
             assets {
                 id
                 preview
@@ -159,6 +171,26 @@ export const GetProductForPickerQuery = graphql(`
                     id
                     code
                     name
+                }
+            }
+        }
+    }
+`);
+
+/**
+ * The default search index does not expose custom fields, so product cards are
+ * enriched with this lookup by product ID. IDs are chunked by the caller.
+ */
+export const GetProductPreOrderQuery = graphql(`
+    query GetProductPreOrder($ids: [String!]!, $take: Int!) {
+        products(options: { filter: { id: { in: $ids } }, take: $take }) {
+            items {
+                id
+                customFields {
+                    isPreOrder
+                    releaseDate
+                    preOrderStartDate
+                    preOrderEndDate
                 }
             }
         }

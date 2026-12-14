@@ -27,6 +27,11 @@ import { getTranslations } from "next-intl/server";
 import { toOgLocale } from "@/i18n/locale-utils";
 import { getActiveCurrencyCode } from "@/lib/currency-server";
 import { getRouteLocale } from "@/i18n/server";
+import {
+  formatReleaseDate,
+  readPreOrderFields,
+  resolvePreOrder,
+} from "@/lib/preorder";
 
 async function getProductData(
   slug: string,
@@ -138,6 +143,11 @@ export default async function ProductDetailPage({
     optionGroups: getDisplayOptionGroups(product),
   };
 
+  const preOrder = resolvePreOrder(readPreOrderFields(product.customFields));
+  const releaseDateLabel = preOrder.isPreOrder
+    ? formatReleaseDate(preOrder.releaseDate, locale)
+    : null;
+
   return (
     <>
       <div className="container mx-auto px-4 py-8 mt-16">
@@ -182,6 +192,8 @@ export default async function ProductDetailPage({
               product={productForDisplay}
               searchParams={searchParamsResolved}
               currencyCode={currencyCode}
+              preOrder={preOrder}
+              releaseDateLabel={releaseDateLabel}
             />
           </div>
         </div>

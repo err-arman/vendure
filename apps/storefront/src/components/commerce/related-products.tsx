@@ -8,6 +8,8 @@ import { readFragment } from "@/graphql";
 import { ProductCardFragment } from "@/lib/vendure/fragments";
 import {getTranslations} from 'next-intl/server';
 import {buildSearchInput} from "@/lib/search-helpers";
+import {getPreOrderInfoByProductIds} from "@/lib/vendure/preorder";
+import type {PreOrderInfo} from "@/lib/preorder";
 
 interface RelatedProductsProps {
     collectionSlug?: string;
@@ -63,6 +65,11 @@ export async function RelatedProducts({ collectionSlug, currentProductId }: Rela
         return null;
     }
 
+    const preOrderByProductId = await getPreOrderInfoByProductIds(
+        products.map((product) => readFragment(ProductCardFragment, product).productId),
+        {languageCode: locale, currencyCode},
+    ).catch((): Record<string, PreOrderInfo> => ({}));
+
     return (
         <section className="py-12 md:py-16">
             <div className="container mx-auto px-4">
@@ -70,13 +77,17 @@ export async function RelatedProducts({ collectionSlug, currentProductId }: Rela
                     {t("relatedProducts")}
                 </h2>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
-                    {products.map((product) => (
-                        <ProductCard
-                            key={readFragment(ProductCardFragment, product).productId}
-                            product={product}
-                            collectionSlug={collectionSlug}
-                        />
-                    ))}
+                    {products.map((product) => {
+                        const productId = readFragment(ProductCardFragment, product).productId;
+                        return (
+                            <ProductCard
+                                key={productId}
+                                product={product}
+                                collectionSlug={collectionSlug}
+                                preOrder={preOrderByProductId[productId]}
+                            />
+                        );
+                    })}
                 </div>
             </div>
         </section>

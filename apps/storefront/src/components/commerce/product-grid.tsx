@@ -4,6 +4,9 @@ import {SearchProductsQuery} from "@/lib/vendure/queries";
 import {getRouteLocale} from '@/i18n/server';
 import {getTranslations} from 'next-intl/server';
 import type {LoadMoreQuery} from '@/app/api/products/page/route';
+import {getPreOrderInfoByProductIds} from '@/lib/vendure/preorder';
+import {getProductCardId} from '@/lib/vendure/product-card';
+import type {PreOrderInfo} from '@/lib/preorder';
 
 interface ProductGridProps {
     productDataPromise: Promise<{
@@ -28,11 +31,19 @@ export async function ProductGrid({productDataPromise, loadMoreQuery}: ProductGr
         );
     }
 
+    // SearchResult does not include custom fields, so the listing enriches the
+    // visible cards with pre-order state before handing them to the client.
+    const preOrderByProductId = await getPreOrderInfoByProductIds(
+        searchResult.items.map((item) => getProductCardId(item)),
+        {languageCode: locale, currencyCode: loadMoreQuery.currencyCode},
+    ).catch((): Record<string, PreOrderInfo> => ({}));
+
     return (
         <ProductGridClient
             items={searchResult.items}
             totalItems={searchResult.totalItems}
             query={loadMoreQuery}
+            preOrderByProductId={preOrderByProductId}
         />
     );
 }

@@ -24,12 +24,14 @@ import {
   withGrindDefaults,
   type ConditionalOptionRule,
 } from "@/lib/vendure/conditional-options";
+import type { PreOrderInfo } from "@/lib/preorder";
 
 interface VariantPickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   productSlug: string;
   currencyCode?: string;
+  preOrder?: PreOrderInfo | null;
   onAdded?: () => void;
   conditionalRules?: ConditionalOptionRule[];
 }
@@ -39,6 +41,7 @@ export function VariantPickerDialog({
   onOpenChange,
   productSlug,
   currencyCode,
+  preOrder,
   onAdded,
   conditionalRules = CONDITIONAL_OPTION_RULES,
 }: VariantPickerDialogProps) {
@@ -46,6 +49,9 @@ export function VariantPickerDialog({
   const { refresh } = useCart();
 
   const [product, setProduct] = useState<PickerProduct | null>(null);
+  const [fetchedPreOrder, setFetchedPreOrder] = useState<PreOrderInfo | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState<
@@ -58,6 +64,7 @@ export function VariantPickerDialog({
   useEffect(() => {
     if (!open) return;
     setProduct(null);
+    setFetchedPreOrder(null);
     setLoadError(false);
     setSelectedOptions({});
     setQuantity(1);
@@ -66,6 +73,7 @@ export function VariantPickerDialog({
     getProductForPicker(productSlug)
       .then(({ product }) => {
         setProduct(product);
+        setFetchedPreOrder(product?.preOrder ?? null);
         setLoadError(!product);
       })
       .catch(() => setLoadError(true))
@@ -106,9 +114,18 @@ export function VariantPickerDialog({
     );
   };
 
+  const effectivePreOrder = preOrder ?? fetchedPreOrder;
+  const isComingSoon = effectivePreOrder?.phase === "coming-soon";
+  const isPreOrderEnded = effectivePreOrder?.phase === "ended";
   const inStock =
-    selectedVariant && selectedVariant.stockLevel !== "OUT_OF_STOCK";
-  const canAdd = Boolean(selectedVariant) && Boolean(inStock) && quantity > 0;
+    Boolean(selectedVariant) &&
+    selectedVariant?.stockLevel !== "OUT_OF_STOCK";
+  const canAdd =
+    Boolean(selectedVariant) &&
+    quantity > 0 &&
+    !isComingSoon &&
+    !isPreOrderEnded &&
+    (Boolean(effectivePreOrder?.canPreOrder) || inStock);
 
   const setSafeQuantity = (value: number) => {
     setQuantity(Number.isFinite(value) ? Math.max(1, Math.min(99, value)) : 1);
@@ -330,9 +347,15 @@ export function VariantPickerDialog({
                           ? t("adding")
                           : !selectedVariant && visibleGroups.length > 0
                             ? t("selectOptions")
-                            : !inStock
-                              ? t("outOfStock")
-                              : t("addToCart")}
+                            : isComingSoon
+                              ? t("comingSoon")
+                              : isPreOrderEnded
+                                ? t("preOrderEnded")
+                                : effectivePreOrder?.canPreOrder
+                                  ? t("preOrderNow")
+                                  : !inStock
+                                    ? t("outOfStock")
+                                    : t("addToCart")}
                       </>
                     )}
                   </Button>
