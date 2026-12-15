@@ -1,0 +1,367 @@
+# Required repository-level configuration (not environment-scoped, because the
+# workflow automatically selects one of two environments):
+#   Environments:
+#     production-auto      no protection rules; used for normal automatic deploys
+#     production-approval  required reviewers; selected automatically when the
+#                          first-cutover or migration approval values exactly
+#                          match the commit being deployed
+#   Secrets:
+#     STOREFRONT_BUILD_API_URL, STOREFRONT_BUILD_CHANNEL_TOKEN
+#     VPS_SSH_KEY, VPS_KNOWN_HOSTS
+#     GHCR_PULL_TOKEN (optional when packages are public)
+#   Variables:
+#     VPS_HOST
+#     VPS_USER (dedicated non-root deployment user, e.g. user-east-bengal)
+#     NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_SITE_NAME, NEXT_PUBLIC_WHATSAPP_NUMBER
+#     PRODUCTION_PUBLIC_URLS (optional; space-separated GET URLs checked after deploy)
+#     VPS_SSH_PORT (optional, default 22)
+#     VPS_DEPLOY_DIR (optional, default /var/www/east-bengal-coffee)
+#     IMAGE_PREFIX (optional, default east-bengal-coffee; image names are
+#       ghcr.io/<owner>/<IMAGE_PREFIX>-server|storefront:<sha>)
+#     GHCR_PULL_USERNAME (required only with GHCR_PULL_TOKEN)
+#     ALLOW_FIRST_CUTOVER, APPROVED_FIRST_CUTOVER_SHA, BACKUP_VERIFIED_SHA
+#       (only set true/matching SHA for an explicitly approved first cutover)
+#     ALLOW_MIGRATIONS, APPROVED_MIGRATION_SHA
+#       (only set true/matching SHA after migration review, backups, and approval)
+name: Deploy production
+
+on:
+  push:
+    branches:
+      - east-bengal-coffee
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production-east-bengal-coffee
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Validate server and storefront
+    if: github.ref == 'refs/heads/east-bengal-coffee'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Install pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+
+      - name: Install dependencies from frozen lockfile
+        run: bun install --frozen-lockfile
+
+      - name: Run backend tests
+        run: bun run --filter server test
+
+      - name: Generate Next.js route types
+        run: bun run --filter storefront typegen
+
+      - name: Lint storefront
+        run: bun run --filter storefront lint
+
+      - name: Type-check storefront
+        run: bun run --filter storefront check-types
+
+  deploy:
+    name: Build, publish, and deploy production
+    needs: verify
+    if: github.ref == 'refs/heads/east-bengal-coffee'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ ((vars.ALLOW_FIRST_CUTOVER == 'true' && vars.APPROVED_FIRST_CUTOVER_SHA == github.sha && vars.BACKUP_VERIFIED_SHA == github.sha) || (vars.ALLOW_MIGRATIONS == 'true' && vars.APPROVED_MIGRATION_SHA == github.sha && vars.BACKUP_VERIFIED_SHA == github.sha)) && 'production-approval' || 'production-auto' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOCKER_BUILDKIT: "1"
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate production configuration and prepare temporary files
+        id: config
+        shell: bash
+        env:
+          STOREFRONT_BUILD_API_URL: ${{ secrets.STOREFRONT_BUILD_API_URL }}
+          STOREFRONT_BUILD_CHANNEL_TOKEN: ${{ secrets.STOREFRONT_BUILD_CHANNEL_TOKEN }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_SITE_NAME: ${{ vars.NEXT_PUBLIC_SITE_NAME }}
+          NEXT_PUBLIC_WHATSAPP_NUMBER: ${{ vars.NEXT_PUBLIC_WHATSAPP_NUMBER }}
+          PRODUCTION_PUBLIC_URLS: ${{ vars.PRODUCTION_PUBLIC_URLS }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT }}
+          VPS_DEPLOY_DIR: ${{ vars.VPS_DEPLOY_DIR }}
+          IMAGE_PREFIX: ${{ vars.IMAGE_PREFIX }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          GHCR_PULL_USERNAME: ${{ vars.GHCR_PULL_USERNAME }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          ALLOW_FIRST_CUTOVER: ${{ vars.ALLOW_FIRST_CUTOVER }}
+          APPROVED_FIRST_CUTOVER_SHA: ${{ vars.APPROVED_FIRST_CUTOVER_SHA }}
+          ALLOW_MIGRATIONS: ${{ vars.ALLOW_MIGRATIONS }}
+          APPROVED_MIGRATION_SHA: ${{ vars.APPROVED_MIGRATION_SHA }}
+          BACKUP_VERIFIED_SHA: ${{ vars.BACKUP_VERIFIED_SHA }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          required_vars=(
+            STOREFRONT_BUILD_API_URL
+            STOREFRONT_BUILD_CHANNEL_TOKEN
+            NEXT_PUBLIC_SITE_URL
+            NEXT_PUBLIC_SITE_NAME
+            NEXT_PUBLIC_WHATSAPP_NUMBER
+            VPS_HOST
+            VPS_USER
+            VPS_SSH_KEY
+            VPS_KNOWN_HOSTS
+          )
+          for name in "${required_vars[@]}"; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required production environment configuration is missing: $name"
+              exit 1
+            fi
+          done
+
+          # SSH must use a dedicated non-root deployment account. Root SSH from
+          # GitHub Actions is explicitly not part of this architecture.
+          if [ "$VPS_USER" = "root" ] || [ "$VPS_USER" = "0" ]; then
+            echo "::error::VPS_USER must be the dedicated deployment user (e.g. user-east-bengal), never root"
+            exit 1
+          fi
+          if ! printf '%s' "$VPS_USER" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$'; then
+            echo "::error::VPS_USER must be a valid lowercase Linux username"
+            exit 1
+          fi
+
+          # Optional. When set, fail before building if any entry is not http(s).
+          public_urls="${PRODUCTION_PUBLIC_URLS:-}"
+          if [ -n "${public_urls//[[:space:]]/}" ]; then
+            for url in $public_urls; do
+              case "$url" in
+                http://*|https://*) ;;
+                *)
+                  echo "::error::PRODUCTION_PUBLIC_URLS contains an invalid URL: $url"
+                  exit 1
+                  ;;
+              esac
+            done
+          fi
+
+          deploy_dir="${VPS_DEPLOY_DIR:-/var/www/east-bengal-coffee}"
+          if ! printf '%s' "$deploy_dir" | grep -qE '^/[A-Za-z0-9._/-]+$' || printf '%s' "$deploy_dir" | grep -q '\.\.'; then
+            echo "::error::VPS_DEPLOY_DIR must be an absolute path without spaces or '..'"
+            exit 1
+          fi
+          case "$deploy_dir/" in
+            /var/www/east-bengal/last_attempt/*)
+              echo "::error::VPS_DEPLOY_DIR must not be the preserved production directory or inside it"
+              exit 1
+              ;;
+          esac
+
+          ssh_port="${VPS_SSH_PORT:-22}"
+          if ! printf '%s' "$ssh_port" | grep -qE '^[0-9]{1,5}$'; then
+            echo "::error::VPS_SSH_PORT must be numeric"
+            exit 1
+          fi
+
+          for name in ALLOW_FIRST_CUTOVER ALLOW_MIGRATIONS; do
+            value="${!name:-false}"
+            if [ "$value" != "true" ] && [ "$value" != "false" ]; then
+              echo "::error::$name must be true or false"
+              exit 1
+            fi
+          done
+          for name in APPROVED_FIRST_CUTOVER_SHA APPROVED_MIGRATION_SHA BACKUP_VERIFIED_SHA; do
+            value="${!name:-}"
+            if [ -n "$value" ] && ! printf '%s' "$value" | grep -qE '^[0-9a-f]{40}$'; then
+              echo "::error::$name must be empty or a 40-character lowercase commit SHA"
+              exit 1
+            fi
+          done
+
+          if [ -n "${GHCR_PULL_TOKEN:-}" ] && [ -z "${GHCR_PULL_USERNAME:-}" ]; then
+            echo "::error::GHCR_PULL_USERNAME is required when GHCR_PULL_TOKEN is set"
+            exit 1
+          fi
+
+          {
+            printf 'STOREFRONT_BUILD_API_MODE=real\n'
+            printf 'VENDURE_SHOP_API_URL=%s\n' "$STOREFRONT_BUILD_API_URL"
+            printf 'VENDURE_CHANNEL_TOKEN=%s\n' "$STOREFRONT_BUILD_CHANNEL_TOKEN"
+            printf 'NEXT_PUBLIC_SITE_URL=%s\n' "$NEXT_PUBLIC_SITE_URL"
+            printf 'NEXT_PUBLIC_SITE_NAME=%s\n' "$NEXT_PUBLIC_SITE_NAME"
+            printf 'NEXT_PUBLIC_WHATSAPP_NUMBER=%s\n' "$NEXT_PUBLIC_WHATSAPP_NUMBER"
+          } > "$RUNNER_TEMP/storefront-build.env"
+          chmod 600 "$RUNNER_TEMP/storefront-build.env"
+
+          printf '%s\n' "$VPS_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          chmod 600 "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          chmod 600 "$RUNNER_TEMP/known_hosts"
+
+          namespace="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          image_prefix="${IMAGE_PREFIX:-east-bengal-coffee}"
+          {
+            echo "server_image=ghcr.io/${namespace}/${image_prefix}-server:${GITHUB_SHA}"
+            echo "storefront_image=ghcr.io/${namespace}/${image_prefix}-storefront:${GITHUB_SHA}"
+            echo "deploy_dir=${deploy_dir}"
+            echo "ssh_port=${ssh_port}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build and push Vendure production image
+        env:
+          SERVER_IMAGE: ${{ steps.config.outputs.server_image }}
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --push \
+            --file apps/server/Dockerfile \
+            --tag "$SERVER_IMAGE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            .
+
+      - name: Build and push Next.js production image
+        env:
+          STOREFRONT_IMAGE: ${{ steps.config.outputs.storefront_image }}
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --push \
+            --file apps/storefront/Dockerfile \
+            --secret id=storefront_build_env,src="$RUNNER_TEMP/storefront-build.env" \
+            --tag "$STOREFRONT_IMAGE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            .
+
+      - name: Deploy approved release to VPS
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_SSH_PORT: ${{ steps.config.outputs.ssh_port }}
+          VPS_DEPLOY_DIR: ${{ steps.config.outputs.deploy_dir }}
+          SERVER_IMAGE: ${{ steps.config.outputs.server_image }}
+          STOREFRONT_IMAGE: ${{ steps.config.outputs.storefront_image }}
+          GHCR_PULL_USERNAME: ${{ vars.GHCR_PULL_USERNAME }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          ALLOW_FIRST_CUTOVER: ${{ vars.ALLOW_FIRST_CUTOVER || 'false' }}
+          APPROVED_FIRST_CUTOVER_SHA: ${{ vars.APPROVED_FIRST_CUTOVER_SHA }}
+          ALLOW_MIGRATIONS: ${{ vars.ALLOW_MIGRATIONS || 'false' }}
+          APPROVED_MIGRATION_SHA: ${{ vars.APPROVED_MIGRATION_SHA }}
+          BACKUP_VERIFIED_SHA: ${{ vars.BACKUP_VERIFIED_SHA }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh_opts=(
+            -i "$RUNNER_TEMP/deploy_key"
+            -p "$VPS_SSH_PORT"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
+            -o ConnectTimeout=30
+          )
+          remote="$VPS_USER@$VPS_HOST"
+
+          ssh "${ssh_opts[@]}" "$remote" "mkdir -p '$VPS_DEPLOY_DIR'"
+
+          tar -C deploy -cf - \
+            compose.production.yml \
+            server.apparmor \
+            storefront.apparmor \
+            vps-deploy.sh |
+            ssh "${ssh_opts[@]}" "$remote" "set -e; umask 027; tar -xf - -C '$VPS_DEPLOY_DIR'; chmod 0644 '$VPS_DEPLOY_DIR/compose.production.yml' '$VPS_DEPLOY_DIR/server.apparmor' '$VPS_DEPLOY_DIR/storefront.apparmor'; chmod 0755 '$VPS_DEPLOY_DIR/vps-deploy.sh'"
+
+          printf 'RELEASE_SHA=%s\nSERVER_IMAGE=%s\nSTOREFRONT_IMAGE=%s\n' \
+            "$GITHUB_SHA" "$SERVER_IMAGE" "$STOREFRONT_IMAGE" |
+            ssh "${ssh_opts[@]}" "$remote" "umask 027; cat > '$VPS_DEPLOY_DIR/release.env.new'"
+
+          deploy_cmd=(
+            env
+            "DEPLOY_DIR=$VPS_DEPLOY_DIR"
+            "ALLOW_FIRST_CUTOVER=$ALLOW_FIRST_CUTOVER"
+            "APPROVED_FIRST_CUTOVER_SHA=$APPROVED_FIRST_CUTOVER_SHA"
+            "ALLOW_MIGRATIONS=$ALLOW_MIGRATIONS"
+            "APPROVED_MIGRATION_SHA=$APPROVED_MIGRATION_SHA"
+            "BACKUP_VERIFIED_SHA=$BACKUP_VERIFIED_SHA"
+            "GHCR_CREDENTIALS_STDIN=$([ -n "${GHCR_PULL_TOKEN:-}" ] && echo true || echo false)"
+            bash "$VPS_DEPLOY_DIR/vps-deploy.sh"
+          )
+
+          if [ -n "${GHCR_PULL_TOKEN:-}" ]; then
+            printf '%s\n%s\n' "$GHCR_PULL_USERNAME" "$GHCR_PULL_TOKEN" |
+              ssh -T "${ssh_opts[@]}" "$remote" "${deploy_cmd[@]}"
+          else
+            ssh -n -T "${ssh_opts[@]}" "$remote" "${deploy_cmd[@]}"
+          fi
+
+      - name: Verify configured public URLs (skipped when unset)
+        shell: bash
+        env:
+          PUBLIC_URLS: ${{ vars.PRODUCTION_PUBLIC_URLS }}
+        run: |
+          set -euo pipefail
+
+          # Optional post-deploy smoke check against public endpoints. Container
+          # health checks are mandatory and already enforced by vps-deploy.sh
+          # (server, worker and storefront must all report healthy, and exactly
+          # one container per service must be running) before this step runs.
+          public_urls="${PUBLIC_URLS:-}"
+          if [ -z "${public_urls//[[:space:]]/}" ]; then
+            echo "::notice::PRODUCTION_PUBLIC_URLS is not set. Skipping public HTTP health checks."
+            echo "The deployment already passed its mandatory container health checks."
+            echo "To enable public verification, add a repository variable PRODUCTION_PUBLIC_URLS containing space-separated http(s) URLs."
+            exit 0
+          fi
+
+          checked=0
+          for url in $public_urls; do
+            case "$url" in
+              http://*|https://*) ;;
+              *)
+                echo "::error::PRODUCTION_PUBLIC_URLS contains an invalid URL: $url"
+                exit 1
+                ;;
+            esac
+            curl --fail --silent --show-error --location --max-time 30 \
+              --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "$url"
+            echo "Verified $url"
+            checked=$((checked + 1))
+          done
+          echo "Public health checks passed for $checked URL(s)."
+
+      - name: Remove temporary credentials from runner
+        if: always()
+        run: |
+          rm -f \
+            "$RUNNER_TEMP/storefront-build.env" \
+            "$RUNNER_TEMP/deploy_key" \
+            "$RUNNER_TEMP/known_hosts"

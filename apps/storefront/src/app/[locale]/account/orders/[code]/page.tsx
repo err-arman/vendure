@@ -6,7 +6,12 @@ import {getTranslations} from 'next-intl/server';
 import {getRouteLocale} from '@/i18n/server';
 import {OrderDetail} from './order-detail';
 
-type OrderDetailPageProps = PageProps<'/[locale]/account/orders/[code]'>;
+type OrderDetailPageProps = {
+    params: Promise<{
+        locale: string;
+        code: string;
+    }>;
+};
 
 export async function generateMetadata({params}: OrderDetailPageProps): Promise<Metadata> {
     const {code} = await params;
@@ -17,7 +22,7 @@ export async function generateMetadata({params}: OrderDetailPageProps): Promise<
     };
 }
 
-export default async function OrderDetailPage(props: PageProps<'/[locale]/account/orders/[code]'>) {
+export default async function OrderDetailPage(props: OrderDetailPageProps) {
     const locale = await getRouteLocale();
     const t = await getTranslations({locale, namespace: 'Common'});
 
