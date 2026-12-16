@@ -67,16 +67,12 @@ SYSTEMD_UNITS=(
 
 DOCKER_CONFIG_TMP=""
 COMPOSE_ENV_FILE=""
-COMPOSE_ENV_OVERRIDE_FILE=""
 cleanup() {
   if [ -n "$DOCKER_CONFIG_TMP" ]; then
     rm -rf "$DOCKER_CONFIG_TMP"
   fi
   if [ -n "$COMPOSE_ENV_FILE" ]; then
     rm -f "$COMPOSE_ENV_FILE"
-  fi
-  if [ -n "$COMPOSE_ENV_OVERRIDE_FILE" ]; then
-    rm -f "$COMPOSE_ENV_OVERRIDE_FILE"
   fi
 }
 trap cleanup EXIT INT TERM HUP
@@ -174,16 +170,11 @@ write_compose_env_file() {
 dc() {
   local env_file="$1"
   shift
-  local -a override_args=()
-  if [ -n "${COMPOSE_ENV_OVERRIDE_FILE:-}" ]; then
-    override_args+=(--env-file "$COMPOSE_ENV_OVERRIDE_FILE")
-  fi
   run_docker compose \
     -p "$PROJECT_NAME" \
     -f "$COMPOSE_FILE" \
     --env-file "$env_file" \
     --env-file "$COMPOSE_ENV_FILE" \
-    "${override_args[@]}" \
     "$@"
 }
 
@@ -447,15 +438,14 @@ run_docker image inspect "$STOREFRONT_IMAGE" >/dev/null || fail "Storefront imag
 
 # Use Docker's default profile for the read-only diagnostic container so a
 # rejected release cannot mutate host AppArmor state before approval checks.
-COMPOSE_ENV_OVERRIDE_FILE="$(mktemp "${TMPDIR:-/tmp}/eastbengal-compose-override.XXXXXX")"
-printf 'SERVER_APPARMOR_PROFILE=docker-default\n' > "$COMPOSE_ENV_OVERRIDE_FILE"
-chmod 600 "$COMPOSE_ENV_OVERRIDE_FILE"
+# The profile is set inline because the exported SERVER_APPARMOR_PROFILE takes
+# precedence over Compose env-file values; the custom profile is not loaded yet
+# at this point, and naming an unloaded profile makes the container fail to
+# start. Only this command uses docker-default.
 set +e
-CHECK_OUTPUT="$(dc "$INCOMING_RELEASE_FILE" --profile migrate run --rm --no-deps -T migrate node dist/run-migrations.js --check 2>&1)"
+CHECK_OUTPUT="$(SERVER_APPARMOR_PROFILE=docker-default dc "$INCOMING_RELEASE_FILE" --profile migrate run --rm --no-deps -T migrate node dist/run-migrations.js --check 2>&1)"
 CHECK_STATUS=$?
 set -e
-rm -f "$COMPOSE_ENV_OVERRIDE_FILE"
-COMPOSE_ENV_OVERRIDE_FILE=""
 if [ -n "$CHECK_OUTPUT" ]; then
   printf '%s\n' "$CHECK_OUTPUT"
 fi
