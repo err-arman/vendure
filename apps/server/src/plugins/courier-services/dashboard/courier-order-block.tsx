@@ -32,6 +32,7 @@ import {
   courierProvidersDocument,
   courierShipmentStatusDocument,
   fulfillCourierOrderDocument,
+  releaseCourierBookingDocument,
 } from './graphql';
 
 const EMPTY_BOOKING_STATUS: CourierBookingStatus = {
@@ -72,6 +73,11 @@ export function CourierOrderBlock({ context }: { context: any }) {
   const [trackingCode, setTrackingCode] = useState('');
   const [booking, setBooking] = useState(false);
   const [clearingAttempt, setClearingAttempt] = useState(false);
+  const [releasingBooking, setReleasingBooking] = useState(false);
+  // The order entity on the page is a snapshot. After a release, keep ignoring
+  // the fulfillment we just cancelled so the booking form becomes usable
+  // without a full page reload.
+  const [releasedBooking, setReleasedBooking] = useState(false);
 
   const connectionFor = (providerCode: string) =>
     connections.find(connection => connection.providerCode === providerCode);
@@ -132,11 +138,13 @@ export function CourierOrderBlock({ context }: { context: any }) {
   const selectedConnection = connectionFor(selectedProvider);
   const configured = Boolean(selectedConnection?.configured);
   const locationLevels = selectedProviderInfo?.locationLevels ?? [];
-  const existingFulfillment = (order?.fulfillments ?? []).find(
-    (fulfillment: { method: string; state: string }) =>
-      fulfillment.method === selectedProviderInfo?.name &&
-      fulfillment.state !== 'Cancelled',
-  );
+  const existingFulfillment = !releasedBooking
+    ? (order?.fulfillments ?? []).find(
+        (fulfillment: { method: string; state: string }) =>
+          fulfillment.method === selectedProviderInfo?.name &&
+          fulfillment.state !== 'Cancelled',
+      )
+    : undefined;
 
   useEffect(() => {
     if (!selectedProvider || !order?.id) {
@@ -146,6 +154,7 @@ export function CourierOrderBlock({ context }: { context: any }) {
     setBookingStatusLoading(true);
     setBookingStatus(EMPTY_BOOKING_STATUS);
     setBookingStatusError('');
+    setReleasedBooking(false);
     void api
       .query(courierBookingStatusDocument, {
         providerCode: selectedProvider,
@@ -239,6 +248,38 @@ export function CourierOrderBlock({ context }: { context: any }) {
       });
     } finally {
       setClearingAttempt(false);
+    }
+  };
+
+  const releaseBooking = async () => {
+    if (!selectedProviderInfo) {
+      return;
+    }
+    if (
+      !window.confirm(
+        `Only continue if ${selectedProviderInfo.name} shows this pickup as cancelled.\n\nThis cancels the Vendure shipment (items return to stock) and clears the stored booking so you can book again. It does not cancel the shipment at ${selectedProviderInfo.name}; do that in the merchant panel first.`,
+      )
+    ) {
+      return;
+    }
+    setReleasingBooking(true);
+    try {
+      const result = await api.mutate(releaseCourierBookingDocument, {
+        providerCode: selectedProvider,
+        orderId: String(order.id),
+      });
+      setBookingStatus(
+        readCourierBookingStatus(result, 'releaseCourierBooking'),
+      );
+      setTrackingCode('');
+      setReleasedBooking(true);
+      toast.success('Courier booking released; you can book this order again');
+    } catch (error) {
+      toast.error('Could not release the courier booking', {
+        description: error instanceof Error ? error.message : 'Unknown error',
+      });
+    } finally {
+      setReleasingBooking(false);
     }
   };
 
@@ -354,6 +395,14 @@ export function CourierOrderBlock({ context }: { context: any }) {
     if (fulfillment.state === 'Cancelled') {
       continue;
     }
+    if (
+      releasedBooking &&
+      fulfillment.method === selectedProviderInfo?.name
+    ) {
+      // This is the fulfillment the release action just cancelled on the
+      // server; the local order snapshot still lists it as active.
+      continue;
+    }
     for (const line of fulfillment.lines ?? []) {
       const lineId = String(line.orderLineId);
       fulfilledQuantities.set(
@@ -403,6 +452,34 @@ export function CourierOrderBlock({ context }: { context: any }) {
   const configuredProviders = providers.filter(
     provider => connectionFor(provider.code)?.configured,
   );
+
+  const releaseControl = bookingStatus.state === 'BOOKED' ? (
+    <div className="space-y-2 border-t pt-3">
+      {courierShipmentStatus &&
+        /cancel/i.test(courierShipmentStatus.status) && (
+          <p className="text-destructive text-sm">
+            {selectedProviderInfo?.name ?? 'The courier'} reports this pickup as
+            cancelled.
+          </p>
+        )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={releasingBooking}
+        onClick={() => void releaseBooking()}
+      >
+        {releasingBooking
+          ? 'Releasing…'
+          : 'Release booking and allow re-booking'}
+      </Button>
+      <p className="text-muted-foreground text-xs">
+        Only use this after cancelling the pickup in the courier merchant panel.
+        Releasing cancels the Vendure shipment, returns the items to stock, and
+        lets you book a new shipment.
+      </p>
+    </div>
+  ) : null;
 
   const changeLocation = (key: string, value: string) => {
     setSelections(current => {
@@ -456,18 +533,20 @@ export function CourierOrderBlock({ context }: { context: any }) {
             </label>
 
             {existingFulfillment ? (
-              <div className="space-y-1 text-sm">
+              <div className="space-y-3 text-sm">
                 <p>Vendure shipment: {existingFulfillment.state}</p>
                 {existingFulfillment.trackingCode && (
                   <p>Tracking: {existingFulfillment.trackingCode}</p>
                 )}
+                {releaseControl}
               </div>
             ) : bookingStatus.state === 'BOOKED' ? (
-              <div className="space-y-1 text-sm">
+              <div className="space-y-3 text-sm">
                 <p>Courier booking recorded.</p>
                 {bookingStatus.trackingCode && (
                   <p>Tracking: {bookingStatus.trackingCode}</p>
                 )}
+                {releaseControl}
               </div>
             ) : bookingStatus.state === 'PENDING' ||
               bookingStatus.state === 'UNKNOWN' ? (

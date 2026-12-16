@@ -4,6 +4,7 @@ import { OrderLineInput } from '@vendure/common/lib/generated-types';
 import {
   CreateFulfillmentResult,
   Fulfillment,
+  FulfillmentService,
   ID,
   Order,
   RequestContext,
@@ -46,7 +47,10 @@ export type CourierFulfillmentArgs = Record<string, unknown>;
 
 @Injectable()
 export class CourierService {
-  constructor(private connection: TransactionalConnection) {}
+  constructor(
+    private connection: TransactionalConnection,
+    private fulfillmentService: FulfillmentService,
+  ) {}
 
   listProviders(): CourierProviderInfo[] {
     return courierProviders.map(provider => provider.info);
@@ -209,7 +213,9 @@ export class CourierService {
       return this.toBookingStatus(null);
     }
     if (attempt.state === 'BOOKED') {
-      throw new UserInputError('A successful booking cannot be cleared');
+      throw new UserInputError(
+        'A successful booking cannot be cleared. If the courier cancelled the shipment, release the booking instead.',
+      );
     }
     if (attempt.state === 'CLEARED') {
       return this.toBookingStatus(attempt);
@@ -221,6 +227,84 @@ export class CourierService {
     }
     const result = await repository.update(
       { id: attempt.id, state: attempt.state },
+      { state: 'CLEARED', trackingCode: null },
+    );
+    if (!result.affected) {
+      throw new UserInputError(
+        'The booking status changed; reload and check again',
+      );
+    }
+    return this.bookingStatus(ctx, providerCode, orderId);
+  }
+
+  /**
+   * Retires a completed booking so the order can be booked again.
+   *
+   * This is the recovery path for a shipment the courier cancelled outside
+   * Vendure (for example a Pathao pickup cancelled after a wrong COD amount).
+   * The courier merchant panel is the source of truth for that cancellation;
+   * the caller confirms it before calling this. The active Vendure fulfillment
+   * is cancelled through the fulfillment state machine (so stock and order
+   * state stay consistent) and the local attempt is cleared, which reopens the
+   * booking form.
+   *
+   * Only `Pending` fulfillments are cancelled automatically. A shipment that
+   * has already been marked `Shipped` or `Delivered` in Vendure must be handled
+   * through the normal fulfillment controls first.
+   */
+  async releaseCourierBooking(
+    ctx: RequestContext,
+    providerCode: string,
+    orderId: ID,
+  ): Promise<CourierBookingStatus> {
+    const provider = this.requireProvider(providerCode);
+    const repository =
+      this.connection.rawConnection.getRepository(CourierBookingAttempt);
+    const attempt = await repository.findOne({
+      where: { channelId: ctx.channelId, providerCode, orderId },
+    });
+    if (!attempt) {
+      throw new UserInputError(
+        `No ${provider.info.name} booking exists for this order`,
+      );
+    }
+    if (attempt.state === 'CLEARED') {
+      return this.toBookingStatus(attempt);
+    }
+    if (attempt.state !== 'BOOKED') {
+      throw new UserInputError(
+        `Only a completed ${provider.info.name} booking can be released. Check the request status first.`,
+      );
+    }
+
+    const fulfillments = await this.activeCourierFulfillments(
+      ctx,
+      providerCode,
+      orderId,
+    );
+    const unshippable = fulfillments.find(
+      fulfillment => fulfillment.state !== 'Pending',
+    );
+    if (unshippable) {
+      throw new UserInputError(
+        `The ${provider.info.name} fulfillment is already ${unshippable.state}. Cancel it from the order's fulfillment controls before releasing the booking.`,
+      );
+    }
+    for (const fulfillment of fulfillments) {
+      const transition = await this.fulfillmentService.transitionToState(
+        ctx,
+        fulfillment.id,
+        'Cancelled',
+      );
+      if ('transitionError' in transition) {
+        throw new UserInputError(
+          `Could not cancel the Vendure fulfillment: ${transition.transitionError}`,
+        );
+      }
+    }
+
+    const result = await repository.update(
+      { id: attempt.id, state: 'BOOKED' },
       { state: 'CLEARED', trackingCode: null },
     );
     if (!result.affected) {
@@ -310,6 +394,23 @@ export class CourierService {
       await this.markBookingUnknown(ctx, providerCode, order.id, attemptToken);
       throw error;
     }
+  }
+
+  private async activeCourierFulfillments(
+    ctx: RequestContext,
+    providerCode: string,
+    orderId: ID,
+  ): Promise<Fulfillment[]> {
+    return this.connection
+      .getRepository(ctx, Fulfillment)
+      .createQueryBuilder('fulfillment')
+      .innerJoin('fulfillment.orders', 'order')
+      .where('order.id = :orderId', { orderId })
+      .andWhere('fulfillment.handlerCode = :handlerCode', {
+        handlerCode: providerCode,
+      })
+      .andWhere('fulfillment.state != :cancelled', { cancelled: 'Cancelled' })
+      .getMany();
   }
 
   private validateFulfillmentLines(

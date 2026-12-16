@@ -103,4 +103,17 @@ export class CourierAdminResolver {
       args.orderId,
     );
   }
+
+  @Mutation()
+  @Allow(Permission.UpdateOrder)
+  releaseCourierBooking(
+    @Ctx() ctx: RequestContext,
+    @Args() args: { providerCode: string; orderId: ID },
+  ) {
+    return this.courierService.releaseCourierBooking(
+      ctx,
+      args.providerCode,
+      args.orderId,
+    );
+  }
 }

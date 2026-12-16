@@ -89,5 +89,9 @@ export const courierAdminSchema = gql`
       providerCode: String!
       orderId: ID!
     ): CourierBookingStatus!
+    releaseCourierBooking(
+      providerCode: String!
+      orderId: ID!
+    ): CourierBookingStatus!
   }
 `;

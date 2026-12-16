@@ -115,6 +115,22 @@ export const clearCourierBookingAttemptDocument = graphql(`
   }
 `);
 
+export const releaseCourierBookingDocument = graphql(`
+  mutation ReleaseCourierBooking(
+    $providerCode: String!
+    $orderId: ID!
+  ) {
+    releaseCourierBooking(
+      providerCode: $providerCode
+      orderId: $orderId
+    ) {
+      state
+      trackingCode
+      canClear
+    }
+  }
+`);
+
 export const fulfillCourierOrderDocument = graphql(`
   mutation FulfillCourierOrder($input: FulfillOrderInput!) {
     addFulfillmentToOrder(input: $input) {

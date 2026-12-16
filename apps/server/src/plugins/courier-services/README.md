@@ -71,5 +71,14 @@ When a tracked booking is open in the order detail page, the dashboard fetches t
 current delivery status and offers a manual refresh. This external status is displayed separately
 from Vendure's fulfillment state and does not change or cancel the Vendure fulfillment.
 
+If the courier cancels the shipment in their merchant panel (for example a Pathao pickup cancelled
+after a wrong COD amount), the booking stays locked until it is released. After confirming the
+cancellation in the courier panel, use **Release booking and allow re-booking** in the order block.
+That action cancels the active `Pending` Vendure fulfillment through the fulfillment state machine
+(so stock and order state stay consistent), clears the local booking attempt, and reopens the
+booking form so a corrected shipment can be booked. It does not cancel anything at the courier;
+the courier panel remains the source of truth. Fulfillments already marked `Shipped` or `Delivered`
+in Vendure must be resolved through the normal fulfillment controls first.
+
 Verify each courier's API configuration with a non-production merchant account before relying on
 bookings in production. Provider bookings cannot be rolled back by Vendure.
