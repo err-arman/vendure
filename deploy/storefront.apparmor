@@ -1,0 +1,52 @@
+#include <tunables/global>
+
+profile eastbengal-storefront-container flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  # Next.js standalone needs sockets and normal file access inside its
+  # read-only rootfs and scoped writable cache/tmpfs mounts. Compose also drops
+  # all capabilities, enables no-new-privileges and uses default seccomp.
+  network,
+  file,
+
+  # The container has no Linux capabilities (cap_drop: ALL).
+  deny capability,
+
+  # Receive signals from Docker; allow signalling processes in this profile
+  # only (no signalling host processes).
+  signal (receive) peer=unconfined,
+  signal (send,receive) peer=eastbengal-storefront-container,
+
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny ptrace,
+
+  # Host paths, secret mounts and the Docker socket are not usable from the
+  # application even though containers share the host network namespace.
+  deny /var/www/** rwklx,
+  deny /etc/eastbengal-server.env rwklx,
+  deny /etc/eastbengal-server.env.* rwklx,
+  deny /etc/eastbengal-storefront.env rwklx,
+  deny /etc/eastbengal-storefront.env.* rwklx,
+  deny /run/eastbengal/** rwklx,
+  deny /etc/shadow rwklx,
+  deny /etc/gshadow rwklx,
+  deny /etc/sudoers rwklx,
+  deny /etc/sudoers.d/** rwklx,
+  deny /run/docker.sock rwklx,
+  deny /var/run/docker.sock rwklx,
+
+  # Kernel interfaces that must not be exposed to application containers.
+  deny /proc/acpi/** rwklx,
+  deny /proc/kcore rwklx,
+  deny /proc/keys rwklx,
+  deny /proc/sysrq-trigger rwklx,
+  deny /proc/timer_list rwklx,
+  deny /proc/sys/** w,
+  deny /sys/devices/virtual/powercap/** rwklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/kernel/security/** rwklx,
+  deny /sys/kernel/debug/** rwklx,
+  deny /sys/fs/cgroup/** w,
+}

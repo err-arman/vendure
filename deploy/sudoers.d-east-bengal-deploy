@@ -1,0 +1,38 @@
+# Minimum sudo grants for the east-bengal-coffee deployment user.
+#
+# Install once, as root, on the VPS:
+#   install -o root -g root -m 0440 deploy/sudoers.d-east-bengal-deploy /etc/sudoers.d/east-bengal-deploy
+#   visudo -cf /etc/sudoers.d/east-bengal-deploy
+#
+# Docker is NOT granted here. The deployment user gets Docker through the
+# `docker` group, which is equivalent to root on the host; see
+# docs/deployment/VPS-DEPLOY-USER.md before choosing that. If you intentionally
+# prefer a sudo-based Docker grant instead, add it deliberately and accept the
+# same root-equivalence.
+#
+# Every rule is pinned to an absolute binary path and exact arguments. There
+# are no wildcards, so the user cannot substitute a different unit, profile
+# path, or arbitrary command.
+#
+# If you change VPS_DEPLOY_DIR from /var/www/east-bengal-coffee, update the two
+# apparmor_parser paths here to match, or profile loading will be denied.
+#
+# Verify binary paths before installing:
+#   command -v systemctl          # expected /usr/bin/systemctl
+#   command -v apparmor_parser    # expected /usr/sbin/apparmor_parser
+
+# --- First-cutover systemd control (stop/start the three legacy units) ------
+# Used only when switching from the old DeployGuard systemd services to Docker,
+# and when rolling back a failed first cutover.
+user-east-bengal ALL=(root) NOPASSWD: /usr/bin/systemctl stop deployguard-eastbengal-worker.service
+user-east-bengal ALL=(root) NOPASSWD: /usr/bin/systemctl stop deployguard-eastbengal-server.service
+user-east-bengal ALL=(root) NOPASSWD: /usr/bin/systemctl stop deployguard-storefront.service
+user-east-bengal ALL=(root) NOPASSWD: /usr/bin/systemctl start deployguard-eastbengal-worker.service
+user-east-bengal ALL=(root) NOPASSWD: /usr/bin/systemctl start deployguard-eastbengal-server.service
+user-east-bengal ALL=(root) NOPASSWD: /usr/bin/systemctl start deployguard-storefront.service
+
+# --- AppArmor profile loading ----------------------------------------------
+# The two profile files live in the deploy directory and are deployed from the
+# reviewed repository. Loading a profile is required before containers start.
+user-east-bengal ALL=(root) NOPASSWD: /usr/sbin/apparmor_parser -r /var/www/east-bengal-coffee/server.apparmor
+user-east-bengal ALL=(root) NOPASSWD: /usr/sbin/apparmor_parser -r /var/www/east-bengal-coffee/storefront.apparmor

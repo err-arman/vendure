@@ -1,0 +1,170 @@
+name: east-bengal-coffee
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-deploy-resources: &deploy-resources
+  resources:
+    limits:
+      cpus: "0.30"
+      memory: "2440182989"
+
+services:
+  server:
+    image: ${SERVER_IMAGE:?SERVER_IMAGE must be set in release.env}
+    working_dir: /app/apps/server
+    command: ["node", "dist/index.js"]
+    user: "991:991"
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=${SERVER_APPARMOR_PROFILE:-eastbengal-server-container}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - ${SERVER_ENV_FILE:-/etc/eastbengal-server.env}
+    environment:
+      PORT: "${SERVER_PORT:-3000}"
+    volumes:
+      - ${SERVER_STATIC_DIR:-/var/www/east-bengal/last_attempt/server/static}:/app/apps/server/static
+      - ${SERVER_ENV_FILE:-/etc/eastbengal-server.env}:/run/eastbengal/server.env:ro
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=64m"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const port = Number(process.env.PORT || 3000);
+          fetch('http://127.0.0.1:' + port + '/shop-api', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ query: '{ activeChannel { id } }' })
+          }).then(async (response) => {
+            if (!response.ok) process.exit(1);
+            const payload = await response.json();
+            process.exit(payload && payload.data && payload.data.activeChannel && payload.data.activeChannel.id ? 0 : 1);
+          }).catch(() => process.exit(1));
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+    logging: *default-logging
+    deploy: *deploy-resources
+
+  worker:
+    image: ${SERVER_IMAGE:?SERVER_IMAGE must be set in release.env}
+    working_dir: /app/apps/server
+    command: ["node", "dist/index-worker.js"]
+    user: "991:991"
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=${SERVER_APPARMOR_PROFILE:-eastbengal-server-container}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - ${SERVER_ENV_FILE:-/etc/eastbengal-server.env}
+    environment:
+      WORKER_HEALTH_PORT: "${WORKER_HEALTH_PORT:-3020}"
+    volumes:
+      - ${SERVER_STATIC_DIR:-/var/www/east-bengal/last_attempt/server/static}:/app/apps/server/static
+      - ${SERVER_ENV_FILE:-/etc/eastbengal-server.env}:/run/eastbengal/server.env:ro
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=64m"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const port = Number(process.env.WORKER_HEALTH_PORT || 3020);
+          fetch('http://127.0.0.1:' + port + '/health', { method: 'GET' })
+          .then((response) => process.exit(response.ok ? 0 : 1))
+          .catch(() => process.exit(1));
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+    deploy: *deploy-resources
+
+  storefront:
+    image: ${STOREFRONT_IMAGE:?STOREFRONT_IMAGE must be set in release.env}
+    working_dir: /app/apps/storefront
+    command: ["node", "server.js"]
+    user: "990:990"
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=${STOREFRONT_APPARMOR_PROFILE:-eastbengal-storefront-container}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - ${STOREFRONT_ENV_FILE:-/etc/eastbengal-storefront.env}
+    environment:
+      PORT: "${STOREFRONT_PORT:-3005}"
+      HOSTNAME: "${STOREFRONT_HOSTNAME:-0.0.0.0}"
+      NODE_ENV: "production"
+    volumes:
+      - ${STOREFRONT_ENV_FILE:-/etc/eastbengal-storefront.env}:/run/eastbengal/storefront.env:ro
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=128m"
+      - "/app/apps/storefront/.next/cache:rw,noexec,nosuid,nodev,size=256m"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const port = Number(process.env.PORT || 3005);
+          fetch('http://127.0.0.1:' + port + '/', { method: 'GET' })
+          .then((response) => process.exit(response.ok ? 0 : 1))
+          .catch(() => process.exit(1));
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging: *default-logging
+    deploy: *deploy-resources
+
+  migrate:
+    profiles:
+      - migrate
+    image: ${SERVER_IMAGE:?SERVER_IMAGE must be set in release.env}
+    working_dir: /app/apps/server
+    command: ["node", "dist/run-migrations.js"]
+    user: "991:991"
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - apparmor=${SERVER_APPARMOR_PROFILE:-eastbengal-server-container}
+    restart: "no"
+    env_file:
+      - ${SERVER_ENV_FILE:-/etc/eastbengal-server.env}
+    volumes:
+      - ${SERVER_ENV_FILE:-/etc/eastbengal-server.env}:/run/eastbengal/server.env:ro
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=64m"
+    logging: *default-logging
+    deploy: *deploy-resources

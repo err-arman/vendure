@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - east-bengal-coffee
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate server and storefront
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Install pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+
+      - name: Install dependencies from frozen lockfile
+        run: bun install --frozen-lockfile
+
+      - name: Run backend tests
+        run: bun run --filter server test
+
+      - name: Generate Next.js route types
+        run: bun run --filter storefront typegen
+
+      - name: Lint storefront
+        run: bun run --filter storefront lint
+
+      - name: Type-check storefront
+        run: bun run --filter storefront check-types
+
+  build-images:
+    name: Build production images (no publish)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Vendure production image
+        run: |
+          docker buildx build \
+            --load \
+            --file apps/server/Dockerfile \
+            --tag "ci-server:${{ github.sha }}" \
+            .
+
+      - name: Prepare CI-only stub storefront build environment
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/storefront-build.env" <<'EOF'
+          STOREFRONT_BUILD_API_MODE=stub
+          VENDURE_SHOP_API_URL=http://127.0.0.1:18080/shop-api
+          VENDURE_CHANNEL_TOKEN=__default_channel__
+          NEXT_PUBLIC_SITE_URL=http://localhost:3005
+          NEXT_PUBLIC_SITE_NAME=CI Stub Storefront
+          NEXT_PUBLIC_WHATSAPP_NUMBER=8801700000000
+          EOF
+
+      - name: Build Next.js production image
+        run: |
+          docker buildx build \
+            --load \
+            --file apps/storefront/Dockerfile \
+            --secret id=storefront_build_env,src="$RUNNER_TEMP/storefront-build.env" \
+            --tag "ci-storefront:${{ github.sha }}" \
+            .
+
+      - name: Remove temporary build environment
+        if: always()
+        run: rm -f "$RUNNER_TEMP/storefront-build.env"

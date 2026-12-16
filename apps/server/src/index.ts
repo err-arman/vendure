@@ -1,8 +1,7 @@
-import { bootstrap, runMigrations } from '@vendure/core';
-import { config } from './vendure-config';
+import { bootstrap } from "@vendure/core";
+import { config } from "./vendure-config";
 
-runMigrations(config)
-    .then(() => bootstrap(config))
-    .catch(err => {
-        console.log(err);
-    });
+bootstrap(config).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
